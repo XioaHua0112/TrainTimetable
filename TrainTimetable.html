@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台鐵 新豐 ⇄ 潭子 互動式火車時刻表儀表板</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', '"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            board: {
+              bg: '#060B14',
+              card: '#0D1526',
+              panel: '#131E36',
+              border: '#1E2E4E',
+              amber: '#FFB020',
+              emerald: '#10B981',
+              cyan: '#38BDF8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #060B14;
+      color: #F1F5F9;
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.06) 0%, transparent 40%),
+        radial-gradient(circle at 85% 20%, rgba(255, 176, 32, 0.07) 0%, transparent 45%);
+    }
+    /* 電子看板微光效果 */
+    .led-glow-amber {
+      text-shadow: 0 0 12px rgba(255, 176, 32, 0.45);
+    }
+    .led-glow-emerald {
+      text-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060B14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E2E4E;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .animate-led-dot {
+      animation: pulseDot 1.6s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200 pb-12">
+
+  <!-- Toast 訊息通知框（取代 alert） -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 頂部導覽與電子看板標題列 -->
+  <header class="sticky top-0 z-40 backdrop-blur-md bg-[#060B14]/90 border-b border-board-border">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- 台鐵風格徽章圖示 -->
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-emerald-500/20 border border-amber-400/40 flex items-center justify-center shadow-lg shadow-amber-500/10">
+          <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 17l-2 3m10-3l2 3M6 17h12a2 2 0 002-2V7a4 4 0 00-4-4H8a4 4 0 00-4 4v8a2 2 0 002 2zm0-6h12M9 14h.01M15 14h.01" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-black tracking-wide text-white">台鐵時刻電子看板</h1>
+            <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              區間 / 區間快
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">新豐站 ⇄ 潭子站 全日主要直達班次</p>
+        </div>
+      </div>
+
+      <!-- 即時台灣時間顯示器 -->
+      <div class="flex items-center gap-3 bg-board-card border border-board-border px-3.5 py-2 rounded-xl">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-led-dot"></span>
+        <div class="text-right">
+          <div id="tw-date" class="text-[11px] text-slate-400 font-medium leading-tight">載入日期中...</div>
+          <div id="tw-clock" class="font-mono text-base sm:text-lg font-bold text-amber-400 led-glow-amber tracking-wider leading-tight">00:00:00</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- 雙向路線切換控制器 -->
+    <section class="bg-board-card border border-board-border rounded-2xl p-2 shadow-xl">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button id="btn-south" onclick="setDirection('south')"
+          class="group relative flex items-center justify-between px-4 py-3.5 rounded-xl font-bold transition-all duration-200 border text-left">
+          <div class="flex items-center gap-3">
+            <span class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black bg-amber-500/20 text-amber-400 border border-amber-400/30">南下</span>
+            <div>
+              <div class="text-base sm:text-lg flex items-center gap-2">
+                <span>新豐</span>
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                </svg>
+                <span>潭子</span>
+              </div>
+              <div class="text-xs font-normal text-slate-400">往新竹・苗栗・台中方向（18 班）</div>
+            </div>
+          </div>
+          <span id="badge-south" class="text-xs px-2.5 py-1 rounded-full font-mono font-bold">目前顯示</span>
+        </button>
+
+        <button id="btn-north" onclick="setDirection('north')"
+          class="group relative flex items-center justify-between px-4 py-3.5 rounded-xl font-bold transition-all duration-200 border text-left">
+          <div class="flex items-center gap-3">
+            <span class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black bg-emerald-500/20 text-emerald-400 border border-emerald-400/30">北上</span>
+            <div>
+              <div class="text-base sm:text-lg flex items-center gap-2">
+                <span>潭子</span>
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                </svg>
+                <span>新豐</span>
+              </div>
+              <div class="text-xs font-normal text-slate-400">往豐原・苗栗・新竹方向（18 班）</div>
+            </div>
+          </div>
+          <span id="badge-north" class="text-xs px-2.5 py-1 rounded-full font-mono font-bold">切換路線</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 下一班車即時倒數計時儀表卡片 -->
+    <section id="next-train-card" class="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#0F1A30] via-[#0D1526] to-[#0A1120] p-5 shadow-2xl">
+      <div class="absolute top-0 right-0 w-64 h-64 bg-amber-500/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none"></div>
+      
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
+        <!-- 左側：下一班車基本資訊 -->
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="next-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+              下一班即將發車
+            </span>
+            <span id="next-train-type" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              區間快
+            </span>
+            <span id="next-train-no" class="font-mono text-sm font-bold text-slate-300 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
+              #2005 次
+            </span>
+            <span id="next-train-terminal" class="text-xs text-slate-400">
+              七堵 → 彰化
+            </span>
+          </div>
+
+          <div class="flex items-baseline gap-4 pt-1">
+            <div>
+              <div class="text-[11px] text-slate-400 mb-0.5" id="next-origin-label">新豐開車</div>
+              <div id="next-dep-time" class="font-mono text-3xl sm:text-4xl font-black text-white tracking-tight">06:29</div>
+            </div>
+            <div class="flex flex-col items-center px-2">
+              <span id="next-duration" class="text-xs font-mono text-emerald-400 font-semibold mb-1">1小時15分</span>
+              <div class="w-16 sm:w-24 h-[2px] bg-gradient-to-r from-amber-400 to-emerald-400 relative">
+                <div class="w-2 h-2 rounded-full bg-emerald-400 absolute -right-1 -top-[3px]"></div>
+              </div>
+            </div>
+            <div>
+              <div class="text-[11px] text-slate-400 mb-0.5" id="next-dest-label">潭子抵達</div>
+              <div id="next-arr-time" class="font-mono text-3xl sm:text-4xl font-black text-slate-200 tracking-tight">07:44</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側：LED 倒數計時器與票價提示 -->
+        <div class="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-3 bg-[#070D19]/80 border border-board-border rounded-xl p-4">
+          <div class="text-left lg:text-right">
+            <div class="text-xs text-slate-400 font-medium mb-1">距離發車倒數</div>
+            <div id="countdown-display" class="font-mono text-2xl sm:text-3xl font-black text-amber-400 led-glow-amber tracking-wider">
+              --時 --分 --秒
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-300 bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-700/70">
+            <svg class="w-4 h-4 text-cyan-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+            </svg>
+            <span>全票 <strong class="text-amber-300 font-mono">NT$182</strong>・悠遊卡/一卡通適用</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 篩選與快速查詢面板 -->
+    <section class="bg-board-card border border-board-border rounded-2xl p-4 space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <!-- 車次/時間搜尋框 -->
+        <div class="md:col-span-5 relative">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z" />
+            </svg>
+          </div>
+          <input id="search-input" type="text" placeholder="搜尋車次 (如 2005) 或時間 (如 07:、17:)..."
+            oninput="renderSchedule()"
+            class="w-full pl-10 pr-9 py-2.5 bg-board-panel border border-board-border rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-amber-400 transition" />
+          <button id="clear-search" onclick="clearSearch()" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 車種篩選按鈕組 -->
+        <div class="md:col-span-7 flex flex-wrap items-center gap-2">
+          <button onclick="setTypeFilter('all')" id="type-all"
+            class="filter-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition">
+            全部車種
+          </button>
+          <button onclick="setTypeFilter('fast')" id="type-fast"
+            class="filter-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center gap-1.5">
+            <span>僅區間快車</span>
+            <span class="text-[11px] opacity-80 font-normal">(約1時15分)</span>
+          </button>
+          <button onclick="setTypeFilter('local')" id="type-local"
+            class="filter-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center gap-1.5">
+            <span>僅區間車</span>
+            <span class="text-[11px] opacity-80 font-normal">(約1時35分)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 第二排：時段篩選 + 僅顯示尚未發車開關 -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-board-border/70">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs text-slate-400 mr-1">時段：</span>
+          <button onclick="setPeriodFilter('all')" id="period-all" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition">全日班次</button>
+          <button onclick="setPeriodFilter('morning')" id="period-morning" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition">上午 (05:00-11:59)</button>
+          <button onclick="setPeriodFilter('afternoon')" id="period-afternoon" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition">下午 (12:00-17:59)</button>
+          <button onclick="setPeriodFilter('evening')" id="period-evening" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition">晚間 (18:00-23:59)</button>
+        </div>
+
+        <!-- 僅顯示尚未發車班次開關 -->
+        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none bg-board-panel px-3 py-1.5 rounded-xl border border-board-border hover:border-slate-600 transition">
+          <input id="upcoming-only" type="checkbox" onchange="renderSchedule()" class="sr-only peer" />
+          <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          <span class="text-xs font-semibold text-slate-200">僅顯示尚未發車</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 班次列表標題與統計列 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+      <div class="flex items-center gap-2">
+        <h2 id="list-heading" class="text-base sm:text-lg font-bold text-white">新豐 → 潭子（南下）班次表</h2>
+        <span id="result-count" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-800 text-amber-400 border border-slate-700">18 班</span>
+      </div>
+      <div class="text-xs text-slate-400">
+        💡 點擊任一班次可展開沿途停靠站與複製班次資訊
+      </div>
+    </div>
+
+    <!-- 時刻表卡片清單容器 -->
+    <section id="schedule-list" class="space-y-3">
+      <!-- 由 JavaScript 動態渲染 -->
+    </section>
+
+    <!-- 頁面底部附註與台鐵官方查詢連結 -->
+    <footer class="mt-8 bg-board-card/80 border border-board-border rounded-2xl p-5 text-xs text-slate-400 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <p class="text-slate-300 font-semibold">📌 乘車與時刻表說明</p>
+          <p>本時刻表為 2026 年台鐵常態班表參考（新豐 ⇄ 潭子 全票 NT$182，可使用悠遊卡、一卡通等電子票證感應進站）。實際發車時刻、臨時加開與即時誤點動態，請以國營臺灣鐵路股份有限公司官方公告為準。</p>
+        </div>
+        <a href="https://www.railway.gov.tw/tra-tip-web/tip/tip001/tip112/gobytime" target="_blank" rel="noopener noreferrer"
+          class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-amber-500/20">
+          <span>台鐵官方時刻查詢</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+          </svg>
+        </a>
+      </div>
+    </footer>
+
+  </main>
+
+  <script>
+    // ==========================================
+    // 1. 完整台鐵新豐 ⇄ 潭子時刻表資料庫 (2026 常態班次)
+    // ==========================================
+    const TIMETABLE_DATA = {
+      south: [
+        { no: '2113', type: '區間車', isFast: false, dep: '05:37', arr: '07:07', duration: '1小時30分', origin: '基隆', dest: '嘉義' },
+        { no: '2005', type: '區間快', isFast: true,  dep: '06:29', arr: '07:44', duration: '1小時15分', origin: '七堵', dest: '彰化' },
+        { no: '2123', type: '區間車', isFast: false, dep: '06:33', arr: '08:08', duration: '1小時35分', origin: '基隆', dest: '嘉義' },
+        { no: '2133', type: '區間車', isFast: false, dep: '07:14', arr: '09:05', duration: '1小時51分', origin: '基隆', dest: '嘉義' },
+        { no: '2143', type: '區間車', isFast: false, dep: '08:27', arr: '10:04', duration: '1小時37分', origin: '基隆', dest: '嘉義' },
+        { no: '2153', type: '區間車', isFast: false, dep: '09:32', arr: '11:04', duration: '1小時32分', origin: '基隆', dest: '嘉義' },
+        { no: '2163', type: '區間車', isFast: false, dep: '10:14', arr: '12:00', duration: '1小時46分', origin: '瑞芳', dest: '嘉義' },
+        { no: '2173', type: '區間車', isFast: false, dep: '11:20', arr: '12:57', duration: '1小時37分', origin: '基隆', dest: '嘉義' },
+        { no: '2183', type: '區間車', isFast: false, dep: '12:28', arr: '13:59', duration: '1小時31分', origin: '北湖', dest: '斗南' },
+        { no: '2193', type: '區間車', isFast: false, dep: '13:18', arr: '15:03', duration: '1小時45分', origin: '基隆', dest: '嘉義' },
+        { no: '2203', type: '區間車', isFast: false, dep: '14:20', arr: '15:59', duration: '1小時39分', origin: '基隆', dest: '嘉義' },
+        { no: '2213', type: '區間車', isFast: false, dep: '15:16', arr: '16:58', duration: '1小時42分', origin: '基隆', dest: '嘉義' },
+        { no: '2223', type: '區間車', isFast: false, dep: '16:15', arr: '17:58', duration: '1小時43分', origin: '北湖', dest: '嘉義' },
+        { no: '2027', type: '區間快', isFast: true,  dep: '17:18', arr: '18:34', duration: '1小時16分', origin: '七堵', dest: '彰化' },
+        { no: '2233', type: '區間車', isFast: false, dep: '18:03', arr: '19:50', duration: '1小時47分', origin: '基隆', dest: '嘉義' },
+        { no: '2243', type: '區間車', isFast: false, dep: '19:15', arr: '20:54', duration: '1小時39分', origin: '北湖', dest: '嘉義' },
+        { no: '2033', type: '區間快', isFast: true,  dep: '20:10', arr: '21:26', duration: '1小時16分', origin: '七堵', dest: '彰化' },
+        { no: '2253', type: '區間車', isFast: false, dep: '20:32', arr: '22:06', duration: '1小時34分', origin: '基隆', dest: '嘉義' }
+      ],
+      north: [
+        { no: '2124', type: '區間車', isFast: false, dep: '06:15', arr: '07:49', duration: '1小時34分', origin: '嘉義', dest: '基隆' },
+        { no: '2134', type: '區間車', isFast: false, dep: '07:45', arr: '09:22', duration: '1小時37分', origin: '嘉義', dest: '基隆' },
+        { no: '2144', type: '區間車', isFast: false, dep: '08:57', arr: '10:33', duration: '1小時36分', origin: '嘉義', dest: '基隆' },
+        { no: '2154', type: '區間車', isFast: false, dep: '09:58', arr: '11:32', duration: '1小時34分', origin: '嘉義', dest: '基隆' },
+        { no: '2014', type: '區間快', isFast: true,  dep: '10:42', arr: '11:58', duration: '1小時16分', origin: '彰化', dest: '七堵' },
+        { no: '2164', type: '區間車', isFast: false, dep: '11:02', arr: '12:38', duration: '1小時36分', origin: '嘉義', dest: '基隆' },
+        { no: '2174', type: '區間車', isFast: false, dep: '12:04', arr: '13:40', duration: '1小時36分', origin: '嘉義', dest: '瑞芳' },
+        { no: '2184', type: '區間車', isFast: false, dep: '13:01', arr: '14:34', duration: '1小時33分', origin: '斗南', dest: '北湖' },
+        { no: '2194', type: '區間車', isFast: false, dep: '14:02', arr: '15:38', duration: '1小時36分', origin: '嘉義', dest: '基隆' },
+        { no: '2204', type: '區間車', isFast: false, dep: '14:55', arr: '16:31', duration: '1小時36分', origin: '嘉義', dest: '北湖' },
+        { no: '2214', type: '區間車', isFast: false, dep: '15:49', arr: '17:36', duration: '1小時47分', origin: '嘉義', dest: '基隆' },
+        { no: '2028', type: '區間快', isFast: true,  dep: '16:40', arr: '17:56', duration: '1小時16分', origin: '彰化', dest: '七堵' },
+        { no: '2224', type: '區間車', isFast: false, dep: '16:50', arr: '18:28', duration: '1小時38分', origin: '嘉義', dest: '北湖' },
+        { no: '2234', type: '區間車', isFast: false, dep: '17:52', arr: '19:30', duration: '1小時38分', origin: '嘉義', dest: '基隆' },
+        { no: '2244', type: '區間車', isFast: false, dep: '18:55', arr: '20:32', duration: '1小時37分', origin: '嘉義', dest: '基隆' },
+        { no: '2038', type: '區間快', isFast: true,  dep: '19:45', arr: '21:02', duration: '1小時17分', origin: '彰化', dest: '七堵' },
+        { no: '2254', type: '區間車', isFast: false, dep: '20:05', arr: '21:42', duration: '1小時37分', origin: '嘉義', dest: '北湖' },
+        { no: '2264', type: '區間車', isFast: false, dep: '21:10', arr: '22:45', duration: '1小時35分', origin: '嘉義', dest: '北湖' }
+      ]
+    };
+
+    // 沿途主要停靠站資料（區間快車僅停靠重點大站，區間車山線各站皆停）
+    const STOPS_MAP = {
+      south_fast: ['新豐', '竹北', '新竹', '竹南', '苗栗', '豐原', '潭子'],
+      south_local: ['新豐', '竹北', '北新竹', '新竹', '三姓橋', '香山', '崎頂', '竹南', '造橋', '豐富', '苗栗', '南勢', '銅鑼', '三義', '泰安', '后里', '豐原', '栗林', '潭子'],
+      north_fast: ['潭子', '豐原', '苗栗', '竹南', '新竹', '竹北', '新豐'],
+      north_local: ['潭子', '栗林', '豐原', '后里', '泰安', '三義', '銅鑼', '南勢', '苗栗', '豐富', '造橋', '竹南', '崎頂', '香山', '三姓橋', '新竹', '北新竹', '竹北', '新豐']
+    };
+
+    // ==========================================
+    // 2. 應用程式狀態管理
+    // ==========================================
+    let state = {
+      direction: 'south',     // 'south' (新豐->潭子) | 'north' (潭子->新豐)
+      typeFilter: 'all',      // 'all' | 'fast' | 'local'
+      periodFilter: 'all',    // 'all' | 'morning' | 'afternoon' | 'evening'
+      expandedTrainNo: null,  // 目前展開的車次編號
+      remindedTrains: new Set() // 使用者設定提醒的車次
+    };
+
+    // ==========================================
+    // 3. 時間計算與台灣時區處理工具
+    // ==========================================
+    function getTaiwanNow() {
+      // 取得台北標準時間 (UTC+8)
+      const now = new Date();
+      const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+      return new Date(utc + (3600000 * 8));
+    }
+
+    function timeStrToSeconds(timeStr) {
+      const [h, m] = timeStr.split(':').map(Number);
+      return h * 3600 + m * 60;
+    }
+
+    function formatCountdown(diffSeconds) {
+      if (diffSeconds <= 0) return '即將進站';
+      const hrs = Math.floor(diffSeconds / 3600);
+      const mins = Math.floor((diffSeconds % 3600) / 60);
+      const secs = diffSeconds % 60;
+      return `${String(hrs).padStart(2, '0')}時 ${String(mins).padStart(2, '0')}分 ${String(secs).padStart(2, '0')}秒`;
+    }
+
+    // ==========================================
+    // 4. 即時時鐘與「下一班車倒數計時」更新迴圈
+    // ==========================================
+    function updateClockAndCountdown() {
+      const twNow = getTaiwanNow();
+      const days = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+      const year = twNow.getFullYear();
+      const month = String(twNow.getMonth() + 1).padStart(2, '0');
+      const date = String(twNow.getDate()).padStart(2, '0');
+      const dayName = days[twNow.getDay()];
+
+      const hh = String(twNow.getHours()).padStart(2, '0');
+      const mm = String(twNow.getMinutes()).padStart(2, '0');
+      const ss = String(twNow.getSeconds()).padStart(2, '0');
+
+      document.getElementById('tw-date').textContent = `${year}/${month}/${date} (${dayName}) 台灣時間`;
+      document.getElementById('tw-clock').textContent = `${hh}:${mm}:${ss}`;
+
+      // 計算目前方向中「下一班尚未發車」的列車
+      const nowSec = twNow.getHours() * 3600 + twNow.getMinutes() * 60 + twNow.getSeconds();
+      const list = TIMETABLE_DATA[state.direction];
+
+      let nextTrain = list.find(t => timeStrToSeconds(t.dep) > nowSec);
+      let isTomorrow = false;
+
+      // 若今日班次皆已發車，則自動指向明日首班車
+      if (!nextTrain) {
+        nextTrain = list[0];
+        isTomorrow = true;
+      }
+
+      const depSec = timeStrToSeconds(nextTrain.dep);
+      const diffSec = isTomorrow ? (86400 - nowSec + depSec) : (depSec - nowSec);
+
+      // 更新下一班車卡片 UI
+      document.getElementById('next-status-badge').innerHTML = isTomorrow
+        ? `<span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span> 明日首班車預告`
+        : `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span> 下一班即將發車`;
+
+      const typeBadge = document.getElementById('next-train-type');
+      typeBadge.textContent = nextTrain.type;
+      typeBadge.className = nextTrain.isFast
+        ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40'
+        : 'px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+
+      document.getElementById('next-train-no').textContent = `#${nextTrain.no} 次`;
+      document.getElementById('next-train-terminal').textContent = `${nextTrain.origin} → ${nextTrain.dest}`;
+      document.getElementById('next-origin-label').textContent = state.direction === 'south' ? '新豐開車' : '潭子開車';
+      document.getElementById('next-dest-label').textContent = state.direction === 'south' ? '潭子抵達' : '新豐抵達';
+      document.getElementById('next-dep-time').textContent = nextTrain.dep;
+      document.getElementById('next-arr-time').textContent = nextTrain.arr;
+      document.getElementById('next-duration').textContent = nextTrain.duration;
+      document.getElementById('countdown-display').textContent = formatCountdown(diffSec);
+
+      // 檢查是否有設定提醒的列車即將在 10 分鐘內發車
+      state.remindedTrains.forEach(trainKey => {
+        const [dir, no] = trainKey.split('-');
+        if (dir === state.direction) {
+          const target = list.find(t => t.no === no);
+          if (target) {
+            const remain = timeStrToSeconds(target.dep) - nowSec;
+            if (remain === 600) {
+              showToast(`🔔 提醒：#${target.no} 次 ${target.type} 將於 10 分鐘後 (${target.dep}) 發車！`, 'amber');
+            }
+          }
+        }
+      });
+    }
+
+    // ==========================================
+    // 5. 篩選與互動控制函式
+    // ==========================================
+    function setDirection(dir) {
+      state.direction = dir;
+      state.expandedTrainNo = null;
+      updateControlStyles();
+      updateClockAndCountdown();
+      renderSchedule();
+    }
+
+    function setTypeFilter(type) {
+      state.typeFilter = type;
+      updateControlStyles();
+      renderSchedule();
+    }
+
+    function setPeriodFilter(period) {
+      state.periodFilter = period;
+      updateControlStyles();
+      renderSchedule();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('search-input');
+      input.value = '';
+      renderSchedule();
+    }
+
+    function toggleExpand(trainNo) {
+      state.expandedTrainNo = state.expandedTrainNo === trainNo ? null : trainNo;
+      renderSchedule();
+    }
+
+    function toggleReminder(event, trainNo) {
+      event.stopPropagation();
+      const key = `${state.direction}-${trainNo}`;
+      if (state.remindedTrains.has(key)) {
+        state.remindedTrains.delete(key);
+        showToast(`已取消 #${trainNo} 次列車發車提醒`, 'slate');
+      } else {
+        state.remindedTrains.add(key);
+        showToast(`🔔 已加入 #${trainNo} 次列車提醒（發車前 10 分鐘通知）`, 'emerald');
+      }
+      renderSchedule();
+    }
+
+    function copyTrainInfo(event, train) {
+      event.stopPropagation();
+      const routeTitle = state.direction === 'south' ? '新豐 → 潭子（南下）' : '潭子 → 新豐（北上）';
+      const text = `【台鐵時刻資訊】${routeTitle}\n車次：#${train.no} ${train.type}（${train.origin} → ${train.dest}）\n時間：${train.dep} 開 → ${train.arr} 到（車程 ${train.duration}）\n票價：全票 NT$182（可使用悠遊卡/一卡通）`;
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(`📋 已複製 #${train.no} 次班次資訊到剪貼簿！`, 'emerald');
+      } catch (err) {
+        showToast('複製失敗，請手動選取文字', 'amber');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function showToast(message, tone = 'emerald') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        emerald: 'bg-slate-900/95 border-emerald-500/50 text-emerald-300',
+        amber: 'bg-slate-900/95 border-amber-500/50 text-amber-300',
+        slate: 'bg-slate-900/95 border-slate-600 text-slate-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 ${colors[tone] || colors.emerald}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // ==========================================
+    // 6. 更新按鈕視覺樣式
+    // ==========================================
+    function updateControlStyles() {
+      // 雙向按鈕樣式
+      const btnSouth = document.getElementById('btn-south');
+      const btnNorth = document.getElementById('btn-north');
+      const badgeSouth = document.getElementById('badge-south');
+      const badgeNorth = document.getElementById('badge-north');
+
+      if (state.direction === 'south') {
+        btnSouth.className = 'group relative flex items-center justify-between px-4 py-3.5 rounded-xl font-bold transition-all duration-200 border text-left bg-amber-500/15 border-amber-400/60 text-white shadow-lg shadow-amber-500/10';
+        badgeSouth.className = 'text-xs px-2.5 py-1 rounded-full font-mono font-bold bg-amber-400 text-slate-950';
+        badgeSouth.textContent = '目前顯示';
+
+        btnNorth.className = 'group relative flex items-center justify-between px-4 py-3.5 rounded-xl font-bold transition-all duration-200 border text-left bg-board-panel/60 border-board-border text-slate-300 hover:border-slate-600';
+        badgeNorth.className = 'text-xs px-2.5 py-1 rounded-full font-mono font-bold bg-slate-800 text-slate-400';
+        badgeNorth.textContent = '點擊切換';
+
+        document.getElementById('list-heading').textContent = '新豐 → 潭子（南下）班次表';
+      } else {
+        btnNorth.className = 'group relative flex items-center justify-between px-4 py-3.5 rounded-xl font-bold transition-all duration-200 border text-left bg-emerald-500/15 border-emerald-400/60 text-white shadow-lg shadow-emerald-500/10';
+        badgeNorth.className = 'text-xs px-2.5 py-1 rounded-full font-mono font-bold bg-emerald-400 text-slate-950';
+        badgeNorth.textContent = '目前顯示';
+
+        btnSouth.className = 'group relative flex items-center justify-between px-4 py-3.5 rounded-xl font-bold transition-all duration-200 border text-left bg-board-panel/60 border-board-border text-slate-300 hover:border-slate-600';
+        badgeSouth.className = 'text-xs px-2.5 py-1 rounded-full font-mono font-bold bg-slate-800 text-slate-400';
+        badgeSouth.textContent = '點擊切換';
+
+        document.getElementById('list-heading').textContent = '潭子 → 新豐（北上）班次表';
+      }
+
+      // 車種按鈕樣式
+      ['all', 'fast', 'local'].forEach(t => {
+        const el = document.getElementById(`type-${t}`);
+        if (state.typeFilter === t) {
+          el.className = 'filter-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20';
+        } else {
+          el.className = 'filter-type-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition bg-board-panel text-slate-300 border-board-border hover:border-slate-500';
+        }
+      });
+
+      // 時段按鈕樣式
+      ['all', 'morning', 'afternoon', 'evening'].forEach(p => {
+        const el = document.getElementById(`period-${p}`);
+        if (state.periodFilter === p) {
+          el.className = 'period-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-emerald-500/20 text-emerald-300 border-emerald-400/60';
+        } else {
+          el.className = 'period-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-board-panel/70 text-slate-400 border-board-border hover:text-slate-200';
+        }
+      });
+    }
+
+    // ==========================================
+    // 7. 渲染時刻表卡片清單
+    // ==========================================
+    function renderSchedule() {
+      const container = document.getElementById('schedule-list');
+      const searchVal = document.getElementById('search-input').value.trim().toLowerCase();
+      const upcomingOnly = document.getElementById('upcoming-only').checked;
+
+      // 顯示/隱藏清除搜尋按鈕
+      document.getElementById('clear-search').classList.toggle('hidden', searchVal.length === 0);
+
+      const twNow = getTaiwanNow();
+      const nowSec = twNow.getHours() * 3600 + twNow.getMinutes() * 60 + twNow.getSeconds();
+
+      const rawList = TIMETABLE_DATA[state.direction];
+      const nextTrain = rawList.find(t => timeStrToSeconds(t.dep) > nowSec);
+
+      // 依序套用篩選條件
+      const filtered = rawList.filter(train => {
+        // 1. 車種篩選
+        if (state.typeFilter === 'fast' && !train.isFast) return false;
+        if (state.typeFilter === 'local' && train.isFast) return false;
+
+        // 2. 時段篩選
+        const depHour = parseInt(train.dep.split(':')[0], 10);
+        if (state.periodFilter === 'morning' && (depHour < 5 || depHour > 11)) return false;
+        if (state.periodFilter === 'afternoon' && (depHour < 12 || depHour > 17)) return false;
+        if (state.periodFilter === 'evening' && (depHour < 18 || depHour > 23)) return false;
+
+        // 3. 僅顯示尚未發車
+        const isDeparted = timeStrToSeconds(train.dep) <= nowSec;
+        if (upcomingOnly && isDeparted) return false;
+
+        // 4. 關鍵字搜尋（車次、出發時間、抵達時間、起訖站）
+        if (searchVal) {
+          const matchStr = `${train.no} ${train.dep} ${train.arr} ${train.type} ${train.origin} ${train.dest}`.toLowerCase();
+          if (!matchStr.includes(searchVal)) return false;
+        }
+
+        return true;
+      });
+
+      document.getElementById('result-count').textContent = `${filtered.length} 班`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-board-card border border-board-border rounded-2xl p-10 text-center space-y-3">
+            <div class="w-12 h-12 rounded-full bg-slate-800/80 border border-slate-700 mx-auto flex items-center justify-center text-slate-400">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div class="text-base font-bold text-slate-200">找不到符合條件的班次</div>
+            <p class="text-xs text-slate-400">請嘗試放寬車種、時段條件，或關閉「僅顯示尚未發車」開關。</p>
+          </div>
+        `;
+        return;
+      }
+
+      // 取得對應路線的停靠站清單
+      const stopsKey = `${state.direction}_${state.typeFilter === 'fast' ? 'fast' : 'local'}`;
+
+      container.innerHTML = filtered.map(train => {
+        const depSec = timeStrToSeconds(train.dep);
+        const isDeparted = depSec <= nowSec;
+        const isNext = nextTrain && nextTrain.no === train.no;
+        const isExpanded = state.expandedTrainNo === train.no;
+        const isReminded = state.remindedTrains.has(`${state.direction}-${train.no}`);
+
+        const stops = STOPS_MAP[`${state.direction}_${train.isFast ? 'fast' : 'local'}`];
+
+        // 卡片邊框與狀態樣式
+        let cardBorder = 'border-board-border hover:border-slate-600 bg-board-card';
+        if (isNext) {
+          cardBorder = 'border-amber-400/70 bg-gradient-to-r from-amber-500/10 via-board-card to-board-card shadow-lg shadow-amber-500/5';
+        } else if (isDeparted) {
+          cardBorder = 'border-board-border/60 bg-board-card/50 opacity-65 hover:opacity-90';
+        }
+
+        const typePill = train.isFast
+          ? `<span class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40">區間快</span>`
+          : `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">區間車</span>`;
+
+        const statusTag = isNext
+          ? `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-400 text-slate-950">下一班</span>`
+          : isDeparted
+            ? `<span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800 text-slate-400">已過站</span>`
+            : `<span class="px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/15 text-emerald-400">準點預定</span>`;
+
+        return `
+          <div onclick="toggleExpand('${train.no}')"
+            class="cursor-pointer rounded-2xl border transition-all duration-200 overflow-hidden ${cardBorder}">
+            
+            <!-- 主要班次資訊列 -->
+            <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              
+              <!-- 左側：車次、車種、起訖區間 -->
+              <div class="flex items-center justify-between sm:justify-start gap-3 sm:min-w-[230px]">
+                <div class="flex items-center gap-2.5">
+                  <span class="font-mono text-base sm:text-lg font-black text-white w-12">${train.no}</span>
+                  ${typePill}
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-slate-400 font-medium">${train.origin} → ${train.dest}</span>
+                  <span class="sm:hidden">${statusTag}</span>
+                </div>
+              </div>
+
+              <!-- 中間：發車時間 → 抵達時間 與行駛時間 -->
+              <div class="flex items-center justify-between sm:justify-center gap-4 sm:gap-6 flex-1 bg-board-panel/60 sm:bg-transparent px-3.5 py-2 sm:p-0 rounded-xl">
+                <div class="text-left sm:text-right">
+                  <div class="text-[10px] text-slate-400 sm:hidden">${state.direction === 'south' ? '新豐開' : '潭子開'}</div>
+                  <div class="font-mono text-xl sm:text-2xl font-black ${isNext ? 'text-amber-400 led-glow-amber' : 'text-white'}">${train.dep}</div>
+                </div>
+
+                <div class="flex flex-col items-center">
+                  <span class="text-[11px] font-mono font-semibold ${train.isFast ? 'text-amber-300' : 'text-slate-400'}">${train.duration}</span>
+                  <div class="w-16 sm:w-20 h-[2px] ${train.isFast ? 'bg-amber-400/70' : 'bg-slate-600'} my-1 relative">
+                    <div class="w-1.5 h-1.5 rounded-full ${train.isFast ? 'bg-amber-400' : 'bg-slate-400'} absolute -right-0.5 -top-[2px]"></div>
+                  </div>
+                  <span class="text-[10px] text-slate-500">NT$182</span>
+                </div>
+
+                <div class="text-right sm:text-left">
+                  <div class="text-[10px] text-slate-400 sm:hidden">${state.direction === 'south' ? '潭子到' : '新豐到'}</div>
+                  <div class="font-mono text-xl sm:text-2xl font-bold text-slate-200">${train.arr}</div>
+                </div>
+              </div>
+
+              <!-- 右側：狀態標籤與展開箭頭 -->
+              <div class="hidden sm:flex items-center justify-end gap-3 min-w-[120px]">
+                ${statusTag}
+                <div class="w-7 h-7 rounded-lg bg-board-panel border border-board-border flex items-center justify-center text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-amber-400 border-amber-400/40' : ''}">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- 展開區塊：主要停靠站預覽 + 互動操作按鈕 -->
+            ${isExpanded ? `
+              <div class="px-4 sm:px-5 pb-4 pt-3 border-t border-board-border/80 bg-[#090F1D] space-y-3.5 cursor-default" onclick="event.stopPropagation()">
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-300">
+                      ${train.isFast ? '⚡ 區間快車沿途停靠大站（新豐 ⇄ 潭子區間）' : '🚉 區間車沿途停靠站一覽（新豐 ⇄ 潭子區間）'}
+                    </span>
+                    <span class="text-[11px] text-slate-400">全票 NT$182・電子票證感應進站</span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    ${stops.map((st, idx) => {
+                      const isEnd = idx === 0 || idx === stops.length - 1;
+                      const isMajor = ['新竹', '竹南', '苗栗', '豐原'].includes(st);
+                      let pillStyle = 'bg-slate-800/80 text-slate-400 border-slate-700/70';
+                      if (isEnd) pillStyle = 'bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold';
+                      else if (isMajor) pillStyle = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 font-semibold';
+
+                      return `
+                        <span class="px-2 py-0.5 rounded-md text-xs border ${pillStyle}">${st}</span>
+                        ${idx < stops.length - 1 ? '<span class="text-slate-600 text-xs">›</span>' : ''}
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- 互動功能按鈕列 -->
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button onclick="toggleReminder(event, '${train.no}')"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                      isReminded
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60'
+                        : 'bg-board-panel text-slate-200 border-board-border hover:border-amber-400/50 hover:text-amber-300'
+                    }">
+                    <svg class="w-4 h-4" fill="${isReminded ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    <span>${isReminded ? '已設定發車提醒' : '加入發車提醒'}</span>
+                  </button>
+
+                  <button onclick='copyTrainInfo(event, ${JSON.stringify(train)})'
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-md shadow-amber-500/15">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                    </svg>
+                    <span>複製班次資訊</span>
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 8. 頁面初始化
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateControlStyles();
+      updateClockAndCountdown();
+      renderSchedule();
+
+      // 每秒更新台灣時間與倒數計時器
+      setInterval(updateClockAndCountdown, 1000);
+      // 每分鐘自動刷新班次過站狀態
+      setInterval(renderSchedule, 60000);
+    });
+  </script>
+</body>
+</html>
