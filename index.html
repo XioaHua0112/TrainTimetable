@@ -157,8 +157,8 @@
     .station-grid { display: grid; grid-template-columns: 1fr 46px 1fr auto; gap: 12px; align-items: end; }
     .field-label { display: block; margin: 0 0 7px 2px; color: var(--muted); font-size: .76rem; font-weight: 700; }
     .station-picker { display: flex; flex-direction: column; gap: 7px; }
-    .station-tools { display: grid; grid-template-columns: 116px 1fr; gap: 7px; }
-    .county-filter, .station-search {
+    .station-tools { display: grid; grid-template-columns: 1fr; gap: 7px; }
+    .county-filter {
       min-width: 0;
       height: 36px;
       padding: 0 10px;
@@ -168,7 +168,6 @@
       border-radius: 9px;
       font-size: .74rem;
     }
-    .station-search::placeholder { color: #96a4b1; }
     .select-wrap { position: relative; }
     .select-wrap svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--blue); }
     .select-wrap select {
@@ -382,7 +381,6 @@
           <span class="station-picker">
             <span class="station-tools">
               <select id="from-county" class="county-filter" aria-label="出發站縣市"></select>
-              <input id="from-search" class="station-search" type="search" placeholder="搜尋全台站名，例如潭子" aria-label="搜尋出發站" />
             </span>
             <span class="select-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="2"/></svg>
@@ -398,7 +396,6 @@
           <span class="station-picker">
             <span class="station-tools">
               <select id="to-county" class="county-filter" aria-label="抵達站縣市"></select>
-              <input id="to-search" class="station-search" type="search" placeholder="搜尋全台站名，例如新豐" aria-label="搜尋抵達站" />
             </span>
             <span class="select-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 21V5m0 0c4-2 6 2 11 0v9c-5 2-7-2-11 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -580,13 +577,6 @@
       return match[0].replace("台北", "臺北").replace("台中", "臺中").replace("台南", "臺南").replace("台東", "臺東");
     }
 
-    function stationMatches(station, query) {
-      const text = query.trim().toLocaleLowerCase();
-      if (!text) return true;
-      return [station.name, station.en, stationCounty(station), station.id]
-        .some((value) => String(value || "").toLocaleLowerCase().includes(text));
-    }
-
     function setupStationCounties(prefix) {
       const select = byId(`${prefix}-county`);
       const counties = [...new Set(state.timetable.stations.map(stationCounty))];
@@ -600,11 +590,10 @@
       ).join("");
     }
 
-    function filterStationOptions(prefix, selectedId, selectExact = false) {
-      const search = byId(`${prefix}-search`).value;
-      const county = search.trim() ? "" : byId(`${prefix}-county`).value;
+    function filterStationOptions(prefix, selectedId) {
+      const county = byId(`${prefix}-county`).value;
       const stations = state.timetable.stations.filter((station) =>
-        (!county || stationCounty(station) === county) && stationMatches(station, search)
+        !county || stationCounty(station) === county
       );
       const grouped = new Map();
       stations.forEach((station) => {
@@ -624,13 +613,6 @@
         ).join("")}</optgroup>`
       ).join("") : `<option value="">查無符合站點</option>`;
 
-      if (selectExact) {
-        const exact = stations.find((station) =>
-          station.name === search.trim() ||
-          String(station.en || "").toLocaleLowerCase() === search.trim().toLocaleLowerCase()
-        );
-        if (exact) selectedId = exact.id;
-      }
       const nextId = stations.some((station) => station.id === selectedId) ? selectedId : stations[0]?.id || "";
       select.value = nextId;
       return nextId;
@@ -830,14 +812,6 @@
         byId(`${prefix}-station`).value = selected;
         updateSelection();
       });
-      byId(`${prefix}-search`).addEventListener("input", () => {
-        if (byId(`${prefix}-search`).value.trim()) {
-          byId(`${prefix}-county`).value = "";
-        }
-        const selected = filterStationOptions(prefix, byId(`${prefix}-station`).value, true);
-        byId(`${prefix}-station`).value = selected;
-        updateSelection();
-      });
       byId(`${prefix}-station`).addEventListener("change", updateSelection);
     }
 
@@ -1003,8 +977,6 @@
       const from = byId("from-station").value;
       byId("from-county").value = "";
       byId("to-county").value = "";
-      byId("from-search").value = "";
-      byId("to-search").value = "";
       filterStationOptions("from", from);
       filterStationOptions("to", byId("to-station").value);
       byId("from-station").value = byId("to-station").value;
@@ -1026,8 +998,6 @@
       if (!from || !to) return;
       byId("from-county").value = "";
       byId("to-county").value = "";
-      byId("from-search").value = "";
-      byId("to-search").value = "";
       filterStationOptions("from", from.id);
       filterStationOptions("to", to.id);
       byId("from-station").value = from.id;
