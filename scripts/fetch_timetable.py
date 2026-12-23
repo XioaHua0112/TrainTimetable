@@ -12,7 +12,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 TOKEN_URL = "https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token"
-API_BASE = "https://tdx.transportdata.tw/api/basic/v3/Rail/TRA"
+TIMETABLE_API_BASE = "https://tdx.transportdata.tw/api/basic/v3/Rail/TRA"
+LIVE_API_BASE = "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA"
 OUTPUT_DIR = Path("_site")
 TW_TZ = timezone(timedelta(hours=8))
 USER_AGENT = "Railgo-GitHubActions/2.0"
@@ -194,12 +195,22 @@ def main() -> None:
     train_date = now_tw.strftime("%Y-%m-%d")
     token = fetch_access_token(client_id, client_secret)
     timetable = fetch_json(
-        f"{API_BASE}/DailyTrainTimetable/TrainDate/{train_date}?%24format=JSON",
+        f"{TIMETABLE_API_BASE}/DailyTrainTimetable/TrainDate/{train_date}?%24format=JSON",
         token,
         "台鐵時刻表",
     )
     stations, trains = normalize_timetable(timetable)
-    delays = fetch_json(f"{API_BASE}/LiveTrainDelay?%24format=JSON", token, "台鐵即時誤點資訊")
+    try:
+        delays = fetch_json(
+            f"{LIVE_API_BASE}/LiveTrainDelay?%24format=JSON",
+            token,
+            "台鐵即時誤點資訊",
+        )
+        delay_error = ""
+    except RuntimeError as error:
+        delay_error = str(error)
+        delays = {}
+        print(f"警告：{delay_error}；網站仍會部署正常班表。", file=sys.stderr)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_json(
@@ -221,6 +232,8 @@ def main() -> None:
             "srcUpdateTime": str(delays.get("UpdateTime") or delays.get("SrcUpdateTime") or ""),
             "fetchedAt": now_tw.isoformat(timespec="seconds"),
             "delays": normalize_delays(delays),
+            "available": not delay_error,
+            "error": delay_error,
         },
     )
     print(f"Saved timetable: {len(stations)} stations, {len(trains)} trains")
