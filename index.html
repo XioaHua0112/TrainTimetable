@@ -3,845 +3,671 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>台鐵 新豐 ⇄ 潭子 時刻表</title>
+  <meta name="description" content="Railgo 台鐵智慧時刻表，支援全台任選車站、即時誤點與班次查詢。" />
+  <meta name="theme-color" content="#0b3b66" />
+  <title>Railgo 台鐵智慧時刻表</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #273449;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-      --green: #34d399;
-      --green-soft: rgba(52, 211, 153, 0.14);
-      --amber: #fbbf24;
-      --amber-soft: rgba(251, 191, 36, 0.14);
-      --red: #f87171;
-      --red-soft: rgba(248, 113, 113, 0.14);
-      --radius: 14px;
+      --navy: #0b3b66;
+      --navy-2: #082d4f;
+      --blue: #146eb8;
+      --blue-soft: #eaf4fc;
+      --teal: #0f9f8f;
+      --teal-soft: #e8f7f4;
+      --amber: #b65b06;
+      --amber-soft: #fff5df;
+      --red: #c63d4d;
+      --red-soft: #fff0f2;
+      --ink: #14263a;
+      --muted: #687b8e;
+      --line: #dce5ee;
+      --surface: #ffffff;
+      --canvas: #f4f7fa;
+      --shadow: 0 16px 50px rgba(27, 59, 86, 0.10);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
+      color: var(--ink);
+      background: var(--canvas);
+      font-family: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
       -webkit-font-smoothing: antialiased;
     }
-    .container {
-      max-width: 860px;
-      margin: 0 auto;
-      padding: 20px 16px 48px;
+    button, input, select { font: inherit; }
+    button, select { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid rgba(20, 110, 184, 0.25);
+      outline-offset: 2px;
     }
-    header {
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      color: white;
+      background: rgba(11, 59, 102, 0.96);
+      border-bottom: 1px solid rgba(255,255,255,.12);
+      backdrop-filter: blur(14px);
+    }
+    .nav {
+      max-width: 1160px;
+      min-height: 72px;
+      margin: auto;
+      padding: 0 24px;
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
-      align-items: flex-end;
-      gap: 12px;
-      margin-bottom: 16px;
+      gap: 24px;
     }
-    h1 {
-      margin: 0;
-      font-size: 1.45rem;
-      letter-spacing: 0.02em;
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 800; letter-spacing: -.02em; }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      color: var(--navy);
+      background: #fff;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.45);
     }
-    .subtitle {
-      margin: 4px 0 0;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    .clock-box {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-    .clock-time {
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: var(--accent);
-    }
-    .clock-date {
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-    .banner {
-      display: none;
-      padding: 12px 14px;
-      border-radius: 10px;
-      margin-bottom: 14px;
-      font-size: 0.88rem;
-      border: 1px solid transparent;
-    }
-    .banner.warn {
-      display: block;
-      background: var(--amber-soft);
-      border-color: rgba(251, 191, 36, 0.35);
-      color: #fde68a;
-    }
-    .banner.error {
-      display: block;
-      background: var(--red-soft);
-      border-color: rgba(248, 113, 113, 0.35);
-      color: #fecaca;
-    }
+    .brand-name { font-size: 1.28rem; }
+    .brand-sub { font-size: .74rem; font-weight: 500; color: #bad4e8; letter-spacing: .08em; }
+    .nav-right { display: flex; align-items: center; gap: 18px; color: #d7e8f5; font-size: .82rem; }
+    .live-indicator { display: flex; align-items: center; gap: 7px; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #5be1a2; box-shadow: 0 0 0 5px rgba(91,225,162,.13); }
+    .source-link { color: inherit; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.35); }
     .hero {
-      background: linear-gradient(135deg, #1e293b 0%, #16243d 100%);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      margin-bottom: 16px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-    }
-    .hero-label {
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .hero-train {
-      font-size: 1.15rem;
-      font-weight: 700;
-    }
-    .hero-sub {
-      font-size: 0.88rem;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-    .countdown-wrap {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-    .countdown-val {
-      font-size: 2rem;
-      font-weight: 800;
-      color: var(--green);
-      letter-spacing: 0.03em;
-    }
-    .dir-switch {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      background: var(--surface);
-      padding: 6px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-    .dir-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s;
-    }
-    .dir-btn.active {
-      background: var(--accent);
-      color: #0b1220;
-    }
-    .controls {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      margin-bottom: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .chip-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-    }
-    .chip-label {
-      font-size: 0.8rem;
-      color: var(--muted);
-      min-width: 42px;
-    }
-    .chip {
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .chip.active {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--accent);
-      font-weight: 600;
-    }
-    .search-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }
-    .search-input {
-      flex: 1 1 220px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 9px 12px;
-      border-radius: 8px;
-      font-size: 0.9rem;
-    }
-    .search-input:focus {
-      outline: none;
-      border-color: var(--accent);
-    }
-    .toggle-label {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.85rem;
-      color: var(--text);
-      cursor: pointer;
-      user-select: none;
-    }
-    .meta-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.82rem;
-      color: var(--muted);
-      margin-bottom: 10px;
-      padding: 0 2px;
-    }
-    .list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
+      position: relative;
       overflow: hidden;
-      transition: border-color 0.15s;
+      color: white;
+      background:
+        radial-gradient(circle at 84% 24%, rgba(39, 170, 196, .32), transparent 27%),
+        linear-gradient(125deg, var(--navy-2), var(--navy) 64%, #0b5273);
     }
-    .card.past { opacity: 0.55; }
-    .card.next {
-      border-color: var(--green);
-      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.25);
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 420px;
+      height: 420px;
+      right: -140px;
+      bottom: -290px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 50%;
+      box-shadow: 0 0 0 58px rgba(255,255,255,.035), 0 0 0 116px rgba(255,255,255,.025);
     }
-    .card-main {
-      padding: 14px 16px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      cursor: pointer;
+    .hero-inner { max-width: 1160px; margin: auto; padding: 50px 24px 82px; position: relative; z-index: 1; }
+    .eyebrow { margin: 0 0 9px; color: #9edaf0; font-size: .78rem; font-weight: 700; letter-spacing: .14em; }
+    h1 { margin: 0; max-width: 710px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.16; letter-spacing: -.045em; }
+    .hero-copy { max-width: 600px; margin: 15px 0 0; color: #c9dfef; font-size: 1rem; line-height: 1.8; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 24px; color: #d7e8f5; font-size: .82rem; }
+    .hero-meta span { display: flex; gap: 7px; align-items: center; }
+    .hero-meta svg { color: #69d6c8; }
+    main { max-width: 1160px; margin: -44px auto 0; padding: 0 24px 56px; position: relative; z-index: 2; }
+    .search-panel {
+      padding: 24px;
+      border: 1px solid rgba(255,255,255,.75);
+      border-radius: 20px;
+      background: rgba(255,255,255,.98);
+      box-shadow: var(--shadow);
     }
-    .card-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 220px;
-    }
-    .time-block { font-variant-numeric: tabular-nums; }
-    .time-range {
-      font-size: 1.2rem;
+    .search-label-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+    .section-title { margin: 0; font-size: 1.05rem; }
+    .today-pill { padding: 6px 10px; color: var(--blue); background: var(--blue-soft); border-radius: 8px; font-size: .78rem; font-weight: 700; }
+    .station-grid { display: grid; grid-template-columns: 1fr 46px 1fr auto; gap: 12px; align-items: end; }
+    .field-label { display: block; margin: 0 0 7px 2px; color: var(--muted); font-size: .76rem; font-weight: 700; }
+    .select-wrap { position: relative; }
+    .select-wrap svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--blue); }
+    .select-wrap select {
+      width: 100%;
+      height: 54px;
+      padding: 0 42px;
+      color: var(--ink);
+      background: #f9fbfd;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      font-size: 1rem;
       font-weight: 700;
+      appearance: none;
+    }
+    .select-wrap::after { content: "⌄"; position: absolute; right: 16px; top: 13px; color: var(--muted); pointer-events: none; }
+    .swap-btn {
+      width: 46px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      color: var(--blue);
+      background: var(--blue-soft);
+      border: 0;
+      border-radius: 12px;
+      transition: transform .18s, background .18s;
+    }
+    .swap-btn:hover { transform: rotate(180deg); background: #d8ebf9; }
+    .search-btn {
+      height: 54px;
+      min-width: 122px;
+      padding: 0 22px;
+      color: white;
+      background: var(--blue);
+      border: 0;
+      border-radius: 12px;
+      font-weight: 750;
+      box-shadow: 0 7px 16px rgba(20,110,184,.2);
+    }
+    .popular-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 18px; color: var(--muted); font-size: .76rem; }
+    .popular-btn { padding: 5px 10px; color: var(--muted); background: white; border: 1px solid var(--line); border-radius: 999px; }
+    .popular-btn:hover { color: var(--blue); border-color: #a9cae2; background: var(--blue-soft); }
+    .notice { display: none; margin: 16px 0 0; padding: 11px 13px; color: var(--amber); background: var(--amber-soft); border: 1px solid #f2dba9; border-radius: 10px; font-size: .82rem; line-height: 1.55; }
+    .notice.visible { display: block; }
+    .dashboard { margin-top: 28px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 22px; }
+    .summary-card { min-height: 106px; display: flex; align-items: center; gap: 14px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 15px; }
+    .summary-icon { width: 43px; height: 43px; flex: 0 0 auto; display: grid; place-items: center; color: var(--blue); background: var(--blue-soft); border-radius: 12px; }
+    .summary-icon.green { color: var(--teal); background: var(--teal-soft); }
+    .summary-icon.amber { color: var(--amber); background: var(--amber-soft); }
+    .summary-label { color: var(--muted); font-size: .75rem; }
+    .summary-value { margin-top: 2px; font-size: 1.2rem; font-weight: 800; letter-spacing: -.025em; }
+    .summary-detail { margin-top: 2px; color: var(--muted); font-size: .72rem; }
+    .results-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 14px; }
+    .route-title { margin: 0; font-size: 1.32rem; letter-spacing: -.025em; }
+    .route-sub { margin-top: 4px; color: var(--muted); font-size: .78rem; }
+    .filter-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .filter-select {
+      height: 38px;
+      padding: 0 32px 0 12px;
+      color: var(--ink);
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      font-size: .78rem;
+    }
+    .toggle {
+      height: 38px;
       display: flex;
       align-items: center;
-      gap: 6px;
-    }
-    .time-arrow {
+      gap: 7px;
+      padding: 0 12px;
       color: var(--muted);
-      font-weight: 400;
-      font-size: 0.95rem;
-    }
-    .time-meta {
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .badge.local {
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .badge.local_fast {
-      background: var(--green-soft);
-      color: var(--green);
-    }
-    .badge.other {
-      background: var(--amber-soft);
-      color: var(--amber);
-    }
-    .badge.tag {
-      background: var(--surface-2);
-      color: var(--muted);
-      font-weight: 500;
-      margin-left: 4px;
-    }
-    .card-mid {
-      flex: 1 1 150px;
-      font-size: 0.88rem;
-    }
-    .train-title {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      font-weight: 600;
-    }
-    .train-note {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-top: 3px;
-    }
-    .card-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .status-pill {
-      font-size: 0.78rem;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .status-pill.soon {
-      background: var(--green-soft);
-      color: var(--green);
-      font-weight: 600;
-    }
-    .copy-btn {
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 5px 10px;
-      border-radius: 8px;
-      font-size: 0.78rem;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      font-size: .78rem;
       cursor: pointer;
     }
-    .copy-btn:hover {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-    .stops-drawer {
-      display: none;
-      border-top: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.45);
-      padding: 12px 16px;
-    }
-    .card.expanded .stops-drawer { display: block; }
-    .stops-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-      gap: 6px 12px;
-      font-size: 0.82rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .stop-item {
-      display: flex;
-      justify-content: space-between;
-      padding: 4px 8px;
-      border-radius: 6px;
-      background: var(--surface);
-      border: 1px solid rgba(51, 65, 85, 0.6);
-    }
-    .stop-item.endpoint {
-      border-color: var(--accent);
-      color: var(--accent);
-      font-weight: 600;
-    }
-    .empty-state {
-      text-align: center;
-      padding: 36px 16px;
-      color: var(--muted);
-      background: var(--surface);
-      border: 1px dashed var(--border);
-      border-radius: var(--radius);
-    }
-    footer {
-      margin-top: 24px;
-      font-size: 0.78rem;
-      color: var(--muted);
-      text-align: center;
+    .toggle input { accent-color: var(--blue); }
+    .train-list { display: flex; flex-direction: column; gap: 11px; }
+    .train-card { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 15px; transition: border-color .15s, box-shadow .15s, transform .15s; }
+    .train-card:hover { border-color: #b7ccdc; box-shadow: 0 8px 25px rgba(32,68,95,.07); transform: translateY(-1px); }
+    .train-card.next { border-left: 4px solid var(--teal); }
+    .train-card.past { opacity: .62; }
+    .card-main { width: 100%; min-height: 100px; display: grid; grid-template-columns: 145px 1fr 150px 40px; gap: 18px; align-items: center; padding: 18px 20px; color: inherit; text-align: left; background: transparent; border: 0; }
+    .train-times { display: grid; grid-template-columns: auto 24px auto; gap: 5px; align-items: center; }
+    .time-main { font-size: 1.35rem; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+    .time-estimate { color: var(--red); font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .time-arrow { color: #a0afbc; font-size: .9rem; }
+    .duration { grid-column: 1 / -1; margin-top: 3px; color: var(--muted); font-size: .72rem; }
+    .train-identity { min-width: 0; }
+    .type-line { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .train-badge { padding: 4px 8px; color: var(--blue); background: var(--blue-soft); border-radius: 6px; font-size: .72rem; font-weight: 800; }
+    .train-badge.local { color: #047b70; background: var(--teal-soft); }
+    .train-badge.express, .train-badge.puyuma, .train-badge.taroko { color: var(--amber); background: var(--amber-soft); }
+    .train-no { font-size: .78rem; font-weight: 750; }
+    .destination { margin-top: 7px; overflow: hidden; color: var(--ink); font-size: .84rem; text-overflow: ellipsis; white-space: nowrap; }
+    .features { margin-top: 5px; color: var(--muted); font-size: .71rem; }
+    .delay-column { text-align: right; }
+    .delay-pill { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 999px; font-size: .74rem; font-weight: 750; white-space: nowrap; }
+    .delay-pill.on-time { color: #14725f; background: var(--teal-soft); }
+    .delay-pill.delayed { color: var(--red); background: var(--red-soft); }
+    .delay-pill.unknown { color: var(--muted); background: #edf1f5; }
+    .delay-note { margin-top: 5px; color: var(--muted); font-size: .68rem; }
+    .chevron { color: #8092a3; transition: transform .2s; }
+    .train-card.expanded .chevron { transform: rotate(180deg); }
+    .stops-panel { display: none; padding: 0 20px 18px 183px; }
+    .train-card.expanded .stops-panel { display: block; }
+    .stops-track { position: relative; display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 17px 0 2px; border-top: 1px solid var(--line); }
+    .stop { position: relative; min-width: 88px; padding-left: 12px; }
+    .stop::before { content: ""; position: absolute; width: 6px; height: 6px; left: 0; top: 6px; background: white; border: 2px solid #8ca2b4; border-radius: 50%; }
+    .stop.endpoint::before { background: var(--blue); border-color: var(--blue); }
+    .stop-name { font-size: .75rem; font-weight: 700; }
+    .stop-time { margin-top: 2px; color: var(--muted); font-size: .69rem; font-variant-numeric: tabular-nums; }
+    .empty-state { padding: 52px 24px; text-align: center; color: var(--muted); background: white; border: 1px dashed #c9d6e0; border-radius: 15px; }
+    .empty-icon { width: 46px; height: 46px; margin: 0 auto 12px; display: grid; place-items: center; color: var(--blue); background: var(--blue-soft); border-radius: 14px; }
+    footer { color: var(--muted); background: white; border-top: 1px solid var(--line); }
+    .footer-inner { max-width: 1160px; margin: auto; padding: 24px; display: flex; justify-content: space-between; gap: 24px; font-size: .72rem; line-height: 1.7; }
+    .footer-brand { color: var(--ink); font-weight: 800; }
+    @media (max-width: 800px) {
+      .station-grid { grid-template-columns: 1fr 44px 1fr; }
+      .search-btn { grid-column: 1 / -1; width: 100%; }
+      .summary-grid { grid-template-columns: 1fr; gap: 9px; }
+      .summary-card { min-height: 84px; }
+      .results-head { align-items: flex-start; flex-direction: column; }
+      .card-main { grid-template-columns: 132px 1fr 36px; gap: 12px; padding: 16px; }
+      .delay-column { grid-column: 1 / -1; grid-row: 2; text-align: left; padding-top: 2px; }
+      .chevron { grid-column: 3; grid-row: 1; }
+      .stops-panel { padding: 0 16px 16px; }
     }
     @media (max-width: 560px) {
-      .clock-box, .countdown-wrap { text-align: left; }
-      .hero { flex-direction: column; align-items: flex-start; }
+      .nav, .hero-inner { padding-left: 16px; padding-right: 16px; }
+      .nav-right .source-link { display: none; }
+      .brand-sub { display: none; }
+      .hero-inner { padding-top: 36px; padding-bottom: 70px; }
+      main { padding-left: 12px; padding-right: 12px; }
+      .search-panel { padding: 18px 15px; border-radius: 16px; }
+      .station-grid { grid-template-columns: 1fr 38px 1fr; gap: 7px; }
+      .select-wrap select { padding-left: 12px; padding-right: 28px; font-size: .88rem; }
+      .select-wrap svg { display: none; }
+      .swap-btn { width: 38px; }
+      .card-main { grid-template-columns: 1fr 34px; }
+      .train-identity { grid-column: 1 / 2; }
+      .train-times { grid-column: 1 / 2; }
+      .chevron { grid-column: 2; grid-row: 1 / 3; }
+      .footer-inner { flex-direction: column; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>台鐵 新豐 ⇄ 潭子 時刻表</h1>
-        <p class="subtitle" id="source-info">正在載入 TDX 時刻表資料...</p>
+  <header class="topbar">
+    <nav class="nav" aria-label="主導覽">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none"><path d="M6 16.5h12M7.5 19l-2 2m11-2 2 2M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14M12 3v7" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="13.8" r="1" fill="currentColor"/><circle cx="15.5" cy="13.8" r="1" fill="currentColor"/></svg>
+        </span>
+        <div><div class="brand-name">Railgo</div><div class="brand-sub">TAIWAN RAILWAY</div></div>
       </div>
-      <div class="clock-box">
-        <div class="clock-time" id="tw-clock">--:--:--</div>
-        <div class="clock-date" id="tw-date">台灣時間</div>
+      <div class="nav-right">
+        <span class="live-indicator"><span class="live-dot"></span><span id="live-label">連線更新中</span></span>
+        <a class="source-link" href="https://tdx.transportdata.tw/" target="_blank" rel="noreferrer">資料：TDX</a>
       </div>
-    </header>
+    </nav>
+  </header>
 
-    <div id="status-banner" class="banner"></div>
-
-    <section class="hero" aria-label="下一班車倒數">
-      <div>
-        <div class="hero-label" id="hero-label">下一班車（依目前篩選條件）</div>
-        <div class="hero-train" id="hero-train">載入中...</div>
-        <div class="hero-sub" id="hero-sub"></div>
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">全台列車智慧查詢</p>
+      <h1>每一段旅程，掌握更準確的時間。</h1>
+      <p class="hero-copy">全台任選台鐵車站，清楚比較直達班次、預估抵達時間與官方誤點資訊，讓出發前的每一步都更安心。</p>
+      <div class="hero-meta">
+        <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2"/></svg>即時官方資料</span>
+        <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2"/></svg>台灣時間 <strong id="clock">--:--</strong></span>
+        <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M7 4v6m10-6v6M5 11v9h14v-9" stroke="currentColor" stroke-width="2"/></svg><span id="today-label">今日班表</span></span>
       </div>
-      <div class="countdown-wrap">
-        <div class="hero-label" id="countdown-label">距離發車</div>
-        <div class="countdown-val" id="countdown-val">--:--:--</div>
-      </div>
-    </section>
-
-    <div class="dir-switch">
-      <button type="button" class="dir-btn active" data-dir="south">新豐 → 潭子（南下）</button>
-      <button type="button" class="dir-btn" data-dir="north">潭子 → 新豐（北上）</button>
     </div>
+  </section>
 
-    <section class="controls">
-      <div class="chip-row" id="type-chips">
-        <span class="chip-label">車種</span>
-        <button type="button" class="chip active" data-type="all_local">區間／區間快</button>
-        <button type="button" class="chip" data-type="local_fast">僅區間快</button>
-        <button type="button" class="chip" data-type="local">僅區間車</button>
-        <button type="button" class="chip" data-type="all">全部車種</button>
+  <main>
+    <section class="search-panel" aria-labelledby="search-heading">
+      <div class="search-label-row">
+        <h2 id="search-heading" class="section-title">規劃你的路線</h2>
+        <span class="today-pill" id="date-pill">今日班表</span>
       </div>
-      <div class="chip-row" id="period-chips">
-        <span class="chip-label">時段</span>
-        <button type="button" class="chip active" data-period="all">全日</button>
-        <button type="button" class="chip" data-period="morning">上午 00–12</button>
-        <button type="button" class="chip" data-period="afternoon">下午 12–18</button>
-        <button type="button" class="chip" data-period="evening">晚間 18–24</button>
-      </div>
-      <div class="search-row">
-        <input id="search-input" class="search-input" type="search" placeholder="搜尋車次、停靠站、開往終點或備註..." />
-        <label class="toggle-label">
-          <input id="upcoming-only" type="checkbox" />
-          僅顯示尚未發車
+      <div class="station-grid">
+        <label>
+          <span class="field-label">出發站</span>
+          <span class="select-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="2"/></svg>
+            <select id="from-station" aria-label="出發站"></select>
+          </span>
         </label>
+        <button id="swap-stations" class="swap-btn" type="button" aria-label="交換出發站與抵達站">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m7 7-3 3 3 3M4 10h15M17 17l3-3-3-3M20 14H5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <label>
+          <span class="field-label">抵達站</span>
+          <span class="select-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 21V5m0 0c4-2 6 2 11 0v9c-5 2-7-2-11 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <select id="to-station" aria-label="抵達站"></select>
+          </span>
+        </label>
+        <button id="search-button" class="search-btn" type="button">查詢班次</button>
       </div>
+      <div class="popular-row">
+        <span>熱門路線</span>
+        <button class="popular-btn" type="button" data-from="臺北" data-to="臺中">臺北 → 臺中</button>
+        <button class="popular-btn" type="button" data-from="臺北" data-to="花蓮">臺北 → 花蓮</button>
+        <button class="popular-btn" type="button" data-from="新豐" data-to="潭子">新豐 → 潭子</button>
+        <button class="popular-btn" type="button" data-from="高雄" data-to="臺東">高雄 → 臺東</button>
+      </div>
+      <div id="notice" class="notice" role="status"></div>
     </section>
 
-    <div class="meta-bar">
-      <span id="result-count">共 0 班</span>
-      <span>點擊班次可展開沿途停靠站</span>
-    </div>
+    <section class="dashboard" aria-live="polite">
+      <div class="summary-grid">
+        <div class="summary-card">
+          <span class="summary-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 16h12M7 19l-2 2m12-2 2 2M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" stroke="currentColor" stroke-width="1.8"/><path d="M5 10h14" stroke="currentColor" stroke-width="1.8"/></svg>
+          </span>
+          <div><div class="summary-label">下一班列車</div><div class="summary-value" id="next-time">載入中</div><div class="summary-detail" id="next-detail">正在分析今日班表</div></div>
+        </div>
+        <div class="summary-card">
+          <span class="summary-icon green">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2"/></svg>
+          </span>
+          <div><div class="summary-label">今日可搭班次</div><div class="summary-value" id="route-count">— 班</div><div class="summary-detail" id="route-duration">直達列車</div></div>
+        </div>
+        <div class="summary-card">
+          <span class="summary-icon amber">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3 3 20h18L12 3Z" stroke="currentColor" stroke-width="2"/><path d="M12 9v5m0 3v.1" stroke="currentColor" stroke-width="2"/></svg>
+          </span>
+          <div><div class="summary-label">誤點狀態</div><div class="summary-value" id="delay-count">更新中</div><div class="summary-detail" id="delay-updated">連接官方即時資料</div></div>
+        </div>
+      </div>
 
-    <div id="train-list" class="list">
-      <div class="empty-state">資料載入中，請稍候...</div>
-    </div>
+      <div class="results-head">
+        <div>
+          <h2 class="route-title" id="route-title">選擇行程</h2>
+          <div class="route-sub" id="route-sub">資料載入後顯示可搭乘的直達班次</div>
+        </div>
+        <div class="filter-tools">
+          <select id="type-filter" class="filter-select" aria-label="車種類型">
+            <option value="all">所有車種</option>
+            <option value="local">區間車</option>
+            <option value="express">自強號</option>
+            <option value="other">其他對號列車</option>
+          </select>
+          <label class="toggle"><input id="future-only" type="checkbox" />只看未發車</label>
+        </div>
+      </div>
+      <div id="train-list" class="train-list">
+        <div class="empty-state"><div class="empty-icon">↗</div>正在載入全台時刻表...</div>
+      </div>
+    </section>
+  </main>
 
-    <footer id="footer-info">
-      資料來源：TDX 運輸資料流通服務平台（由 GitHub Actions 每日自動更新）
-    </footer>
-  </div>
+  <footer>
+    <div class="footer-inner">
+      <div><span class="footer-brand">Railgo</span>　讓每次鐵道旅程都更有把握。<br />班表與誤點資料來自交通部 TDX 運輸資料流通服務平台。</div>
+      <div id="footer-update">資料更新時間：讀取中<br />誤點資訊以現場營運公告為準。</div>
+    </div>
+  </footer>
 
   <script>
     const state = {
-      data: null,
-      dir: "south",
-      typeFilter: "all_local",
-      periodFilter: "all",
-      search: "",
-      upcomingOnly: false,
-      expanded: new Set(),
-      lastRenderedMinute: null,
+      timetable: null,
+      live: { delays: [], fetchedAt: null },
+      fromId: "",
+      toId: "",
+      type: "all",
+      futureOnly: false,
+      expanded: new Set()
     };
 
-    function escapeHtml(value) {
-      const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-      return String(value ?? "").replace(/[&<>"']/g, (ch) => map[ch]);
-    }
+    const byId = (id) => document.getElementById(id);
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
 
-    function getTaiwanNow() {
-      const parts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Taipei",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
+    function taiwanParts() {
+      const parts = new Intl.DateTimeFormat("zh-TW", {
+        timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+        weekday: "short"
       }).formatToParts(new Date());
-      const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-      const h = Number(map.hour) === 24 ? 0 : Number(map.hour);
-      const m = Number(map.minute);
-      const s = Number(map.second);
+      const p = Object.fromEntries(parts.map((part) => [part.type, part.value]));
       return {
-        dateStr: `${map.year}-${map.month}-${map.day}`,
-        timeStr: `${String(h).padStart(2, "0")}:${map.minute}:${map.second}`,
-        minutes: h * 60 + m,
-        seconds: h * 3600 + m * 60 + s,
+        date: `${p.year}-${p.month}-${p.day}`,
+        label: `${p.year}年${p.month}月${p.day}日 ${p.weekday}`,
+        short: `${p.month}/${p.day}`,
+        time: `${p.hour}:${p.minute}`,
+        seconds: Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second)
       };
     }
 
-    function toMinutes(hhmm) {
-      if (!hhmm || !hhmm.includes(":")) return null;
-      const [h, m] = hhmm.split(":").map(Number);
-      if (Number.isNaN(h) || Number.isNaN(m)) return null;
-      return h * 60 + m;
+    function timeToSeconds(time) {
+      if (!/^\d{1,2}:\d{2}/.test(time || "")) return null;
+      const [hour, minute] = time.split(":").map(Number);
+      return hour * 3600 + minute * 60;
     }
 
-    function formatDuration(min) {
-      if (min === null || min === undefined || Number.isNaN(min)) return "—";
-      if (min < 60) return `${min} 分`;
-      const h = Math.floor(min / 60);
-      const m = min % 60;
-      return m === 0 ? `${h} 小時` : `${h} 時 ${m} 分`;
+    function addMinutes(time, minutes) {
+      const seconds = timeToSeconds(time);
+      if (seconds === null) return "";
+      const normalized = (seconds + minutes * 60 + 86400) % 86400;
+      return `${String(Math.floor(normalized / 3600)).padStart(2, "0")}:${String(Math.floor((normalized % 3600) / 60)).padStart(2, "0")}`;
     }
 
-    function formatCountdown(secDiff) {
-      const safe = Math.max(0, secDiff);
-      const h = String(Math.floor(safe / 3600)).padStart(2, "0");
-      const m = String(Math.floor((safe % 3600) / 60)).padStart(2, "0");
-      const s = String(safe % 60).padStart(2, "0");
-      return `${h}:${m}:${s}`;
+    function durationLabel(minutes) {
+      if (!Number.isFinite(minutes)) return "—";
+      const hours = Math.floor(minutes / 60);
+      return hours ? `${hours} 時 ${minutes % 60} 分` : `${minutes} 分`;
     }
 
-    function formatFetchedAt(iso) {
-      if (!iso) return "";
-      const d = new Date(iso);
-      if (Number.isNaN(d.getTime())) return iso;
+    function formatUpdated(value) {
+      if (!value) return "尚未提供";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return escapeHtml(value);
       return new Intl.DateTimeFormat("zh-TW", {
-        timeZone: "Asia/Taipei",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).format(d);
+        timeZone: "Asia/Taipei", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).format(date);
     }
 
-    function getFilteredTrains(now) {
-      if (!state.data || !state.data.trains) return [];
-      const list = state.data.trains[state.dir] || [];
-      const q = state.search.trim().toLowerCase();
+    function refreshClock() {
+      const now = taiwanParts();
+      byId("clock").textContent = now.time;
+      byId("today-label").textContent = now.label;
+      if (state.timetable) byId("date-pill").textContent = `${now.short} 今日班表`;
+    }
 
-      return list.filter((t) => {
-        if (state.typeFilter === "all_local" && t.category !== "local" && t.category !== "local_fast") {
-          return false;
+    function stationOptions() {
+      const stations = state.timetable?.stations || [];
+      const markup = stations.map((station) =>
+        `<option value="${escapeHtml(station.id)}">${escapeHtml(station.name)}${station.en ? ` / ${escapeHtml(station.en)}` : ""}</option>`
+      ).join("");
+      byId("from-station").innerHTML = markup;
+      byId("to-station").innerHTML = markup;
+      const findStation = (name) => stations.find((station) => station.name === name)?.id || "";
+      state.fromId = findStation("新豐") || stations[0]?.id || "";
+      state.toId = findStation("潭子") || stations[1]?.id || state.fromId;
+      byId("from-station").value = state.fromId;
+      byId("to-station").value = state.toId;
+    }
+
+    function getStation(id) {
+      return state.timetable.stations.find((station) => station.id === id);
+    }
+
+    function getDelay(trainNo) {
+      return state.live.delays.find((delay) => delay.trainNo === trainNo);
+    }
+
+    function routeTrains() {
+      if (!state.timetable || !state.fromId || !state.toId || state.fromId === state.toId) return [];
+      const now = taiwanParts().seconds;
+      return state.timetable.trains.flatMap((train) => {
+        const fromIndex = train.stops.findIndex((stop) => stop.id === state.fromId);
+        const toIndex = train.stops.findIndex((stop) => stop.id === state.toId);
+        if (fromIndex < 0 || toIndex <= fromIndex) return [];
+        const segment = train.stops.slice(fromIndex, toIndex + 1);
+        const dep = segment[0].dep || segment[0].arr;
+        const arr = segment[segment.length - 1].arr || segment[segment.length - 1].dep;
+        const delay = getDelay(train.no)?.delayMinutes || 0;
+        const depSeconds = timeToSeconds(dep);
+        const arrSeconds = timeToSeconds(arr);
+        const duration = depSeconds === null || arrSeconds === null ? 0 :
+          Math.round((arrSeconds + 86400 - depSeconds) % 86400 / 60);
+        if (state.type !== "all") {
+          if (state.type === "local" && train.category !== "local" && train.category !== "local_fast") return [];
+          if (state.type === "express" && train.category !== "express") return [];
+          if (state.type === "other" && ["local", "local_fast", "express"].includes(train.category)) return [];
         }
-        if (state.typeFilter === "local_fast" && t.category !== "local_fast") return false;
-        if (state.typeFilter === "local" && t.category !== "local") return false;
-
-        const depMin = toMinutes(t.depTime);
-        if (state.periodFilter === "morning" && (depMin === null || depMin >= 720)) return false;
-        if (state.periodFilter === "afternoon" && (depMin === null || depMin < 720 || depMin >= 1080)) return false;
-        if (state.periodFilter === "evening" && (depMin === null || depMin < 1080)) return false;
-
-        if (state.upcomingOnly && depMin !== null && depMin * 60 < now.seconds) return false;
-
-        if (q) {
-          const stopNames = (t.stops || []).map((s) => s.name).join(" ");
-          const haystack = [
-            t.trainNo,
-            t.typeName,
-            t.headSign,
-            t.startStation,
-            t.endStation,
-            t.note,
-            stopNames,
-          ].join(" ").toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
-        return true;
-      });
+        if (state.futureOnly && depSeconds !== null && depSeconds + delay * 60 < now) return [];
+        return [{ ...train, segment, dep, arr, delay, depSeconds, duration }];
+      }).sort((a, b) => (a.depSeconds ?? 0) - (b.depSeconds ?? 0));
     }
 
-    function updateClockAndCountdown() {
-      const now = getTaiwanNow();
-      document.getElementById("tw-clock").textContent = now.timeStr;
-      document.getElementById("tw-date").textContent = `台灣時間 ${now.dateStr}`;
-
-      if (!state.data) return;
-
-      const banner = document.getElementById("status-banner");
-      if (state.data.trainDate && state.data.trainDate !== now.dateStr) {
-        banner.className = "banner warn";
-        banner.textContent = `提醒：目前載入的是 ${state.data.trainDate} 的班表，與今日（${now.dateStr}）不同。請稍候排程更新或到 GitHub Actions 手動觸發執行。`;
-      } else if (banner.classList.contains("warn")) {
-        banner.className = "banner";
-        banner.textContent = "";
-      }
-
-      const routeText = state.dir === "south" ? "新豐 → 潭子" : "潭子 → 新豐";
-      document.getElementById("hero-label").textContent = `下一班車｜${routeText}`;
-
-      const filtered = getFilteredTrains(now);
-      const nextTrain = filtered.find((t) => {
-        const m = toMinutes(t.depTime);
-        return m !== null && m * 60 >= now.seconds;
-      });
-
-      const heroTrain = document.getElementById("hero-train");
-      const heroSub = document.getElementById("hero-sub");
-      const countdownVal = document.getElementById("countdown-val");
-      const countdownLabel = document.getElementById("countdown-label");
-
-      if (nextTrain) {
-        const depSec = toMinutes(nextTrain.depTime) * 60;
-        const diff = depSec - now.seconds;
-        heroTrain.textContent = `${nextTrain.typeName} ${nextTrain.trainNo} 次｜${nextTrain.depTime} → ${nextTrain.arrTime}`;
-        const dest = nextTrain.headSign || (nextTrain.endStation ? `往${nextTrain.endStation}` : "");
-        heroSub.textContent = `行車時間 ${formatDuration(nextTrain.durationMin)}・停靠 ${nextTrain.stopCount} 站${dest ? `・${dest}` : ""}`;
-        countdownLabel.textContent = state.data.trainDate !== now.dateStr ? "依班表時間估算" : "距離發車";
-        countdownVal.textContent = formatCountdown(diff);
-      } else {
-        heroTrain.textContent = "目前篩選條件下今日已無後續班次";
-        heroSub.textContent = "可切換「全部車種」或調整時段／關鍵字查詢。";
-        countdownLabel.textContent = "倒數狀態";
-        countdownVal.textContent = "--:--:--";
-      }
-
-      if (state.lastRenderedMinute !== now.minutes) {
-        renderList(now);
-      }
+    function showNotice(message) {
+      const notice = byId("notice");
+      notice.textContent = message;
+      notice.classList.toggle("visible", Boolean(message));
     }
 
-    function buildCopyText(t) {
-      const route = state.dir === "south" ? "新豐 → 潭子" : "潭子 → 新豐";
-      const dateStr = state.data?.trainDate || "";
-      const head = t.headSign || (t.endStation ? `往${t.endStation}` : "");
-      return `${dateStr} 台鐵 ${t.typeName} ${t.trainNo} 次（${route}）${t.depTime} 開 → ${t.arrTime} 到｜${formatDuration(t.durationMin)}｜停靠 ${t.stopCount} 站${head ? `｜${head}` : ""}`;
+    function renderSummary(trains) {
+      const now = taiwanParts().seconds;
+      const upcoming = trains.filter((train) => train.depSeconds + train.delay * 60 >= now);
+      const next = upcoming[0];
+      byId("next-time").textContent = next ? addMinutes(next.dep, next.delay) : "今日已無班次";
+      byId("next-detail").textContent = next
+        ? `${next.typeName} ${next.no} 次${next.delay ? `・預計誤點 ${next.delay} 分` : "・無誤點回報"}`
+        : "調整車種或路線查看其他班次";
+      byId("route-count").textContent = `${trains.length} 班`;
+      byId("route-duration").textContent = trains.length
+        ? `約 ${durationLabel(Math.min(...trains.map((train) => train.duration)))} 起`
+        : "此路線沒有直達列車";
+      const delayed = trains.filter((train) => train.delay > 0).length;
+      byId("delay-count").textContent = delayed ? `${delayed} 班有誤點` : "無誤點回報";
+      byId("delay-updated").textContent = `更新 ${formatUpdated(state.live.srcUpdateTime || state.live.fetchedAt)}`;
     }
 
-    function copyText(text, btn) {
-      const markCopied = () => {
-        const orig = btn.textContent;
-        btn.textContent = "已複製";
-        setTimeout(() => { btn.textContent = orig; }, 1200);
-      };
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(markCopied).catch(() => fallbackCopy(text, markCopied));
-      } else {
-        fallbackCopy(text, markCopied);
-      }
+    function categoryClass(train) {
+      if (train.category === "local" || train.category === "local_fast") return "local";
+      if (["express", "puyuma", "taroko"].includes(train.category)) return train.category;
+      return "other";
     }
 
-    function fallbackCopy(text, cb) {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand("copy"); } catch (_) {}
-      document.body.removeChild(ta);
-      cb();
+    function renderTrain(train, nextNo) {
+      const key = `${state.fromId}-${state.toId}-${train.no}`;
+      const delay = train.delay;
+      const estimatedDep = addMinutes(train.dep, delay);
+      const estimatedArr = addMinutes(train.arr, delay);
+      const delayInfo = getDelay(train.no);
+      const past = train.depSeconds + delay * 60 < taiwanParts().seconds;
+      const isNext = train.no === nextNo && !past;
+      const delayHtml = delay > 0
+        ? `<span class="delay-pill delayed">● 誤點 ${delay} 分</span>`
+        : `<span class="delay-pill on-time">● 無誤點回報</span>`;
+      const features = [train.bike ? "可攜自行車" : "", train.wheelchair ? "無障礙設施" : ""].filter(Boolean).join("・");
+      const note = [train.headSign ? `往 ${train.headSign}` : train.endStation ? `往 ${train.endStation}` : "", features].filter(Boolean).join("　");
+      const stops = train.segment.map((stop, index) => {
+        const endpoint = index === 0 || index === train.segment.length - 1;
+        const time = index === 0 ? (stop.dep || stop.arr) : (stop.arr || stop.dep);
+        return `<div class="stop ${endpoint ? "endpoint" : ""}">
+          <div class="stop-name">${escapeHtml(stop.name)}</div>
+          <div class="stop-time">${escapeHtml(time || "—")}</div>
+        </div>`;
+      }).join("");
+      return `<article class="train-card ${past ? "past" : ""} ${isNext ? "next" : ""} ${state.expanded.has(key) ? "expanded" : ""}">
+        <button class="card-main" type="button" data-key="${escapeHtml(key)}" aria-expanded="${state.expanded.has(key)}">
+          <div class="train-times">
+            <div><div class="time-main">${escapeHtml(train.dep)}</div>${delay ? `<div class="time-estimate">預估 ${escapeHtml(estimatedDep)}</div>` : ""}</div>
+            <span class="time-arrow">→</span>
+            <div><div class="time-main">${escapeHtml(train.arr)}</div>${delay ? `<div class="time-estimate">預估 ${escapeHtml(estimatedArr)}</div>` : ""}</div>
+            <div class="duration">${durationLabel(train.duration)}・${train.segment.length - 1} 站</div>
+          </div>
+          <div class="train-identity">
+            <div class="type-line"><span class="train-badge ${categoryClass(train)}">${escapeHtml(train.typeName)}</span><span class="train-no">${escapeHtml(train.no)} 次</span></div>
+            <div class="destination">${escapeHtml(note || train.startStation + " → " + train.endStation)}</div>
+            <div class="features">${escapeHtml(train.note || `${getStation(state.fromId)?.name} → ${getStation(state.toId)?.name}`)}</div>
+          </div>
+          <div class="delay-column">${delayHtml}<div class="delay-note">${delayInfo?.updatedAt ? escapeHtml(formatUpdated(delayInfo.updatedAt)) : "官方資料"}</div></div>
+          <svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <div class="stops-panel"><div class="stops-track">${stops}</div></div>
+      </article>`;
     }
 
-    function renderList(now = getTaiwanNow()) {
-      state.lastRenderedMinute = now.minutes;
-      const listEl = document.getElementById("train-list");
-      const filtered = getFilteredTrains(now);
-      document.getElementById("result-count").textContent = `共 ${filtered.length} 班`;
-
-      if (filtered.length === 0) {
-        listEl.innerHTML = `<div class="empty-state">找不到符合條件的班次，試著放寬車種、時段或搜尋條件。</div>`;
+    function render() {
+      if (!state.timetable) return;
+      const from = getStation(state.fromId);
+      const to = getStation(state.toId);
+      if (state.fromId === state.toId) {
+        showNotice("出發站與抵達站不可相同，請選擇不同車站。");
+        byId("train-list").innerHTML = `<div class="empty-state"><div class="empty-icon">!</div>請選擇不同的出發站與抵達站。</div>`;
         return;
       }
-
-      const nextTrainNo = filtered.find((t) => {
-        const m = toMinutes(t.depTime);
-        return m !== null && m * 60 >= now.seconds;
-      })?.trainNo;
-
-      listEl.innerHTML = filtered.map((t) => {
-        const depMin = toMinutes(t.depTime);
-        const isPast = depMin !== null && depMin * 60 < now.seconds;
-        const isNext = !isPast && t.trainNo === nextTrainNo;
-        const diffMin = depMin !== null ? Math.ceil((depMin * 60 - now.seconds) / 60) : null;
-        let statusText = "—";
-        let statusClass = "status-pill";
-        if (isPast) {
-          statusText = "已發車";
-        } else if (diffMin !== null && diffMin <= 15) {
-          statusText = diffMin <= 0 ? "即將發車" : `${diffMin} 分後`;
-          statusClass = "status-pill soon";
-        } else if (diffMin !== null) {
-          const h = Math.floor(diffMin / 60);
-          const m = diffMin % 60;
-          statusText = h > 0 ? `${h}時${m}分後` : `${m} 分後`;
-        }
-
-        const catClass = t.category === "local_fast" ? "local_fast" : (t.category === "local" ? "local" : "other");
-        const tags = [
-          t.bike ? `<span class="badge tag">自行車</span>` : "",
-          t.wheelchair ? `<span class="badge tag">無障礙</span>` : "",
-        ].join("");
-        const head = t.headSign || (t.endStation ? `往${t.endStation}` : "");
-        const key = `${state.dir}-${t.trainNo}`;
-        const expandedClass = state.expanded.has(key) ? "expanded" : "";
-
-        const stopsHtml = (t.stops || []).map((s, idx, arr) => {
-          const isEndpoint = idx === 0 || idx === arr.length - 1;
-          const timeLabel = idx === 0 ? (s.dep || s.arr) : (s.arr || s.dep);
-          return `<div class="stop-item ${isEndpoint ? "endpoint" : ""}">
-            <span>${escapeHtml(s.name)}</span>
-            <span>${escapeHtml(timeLabel)}</span>
-          </div>`;
-        }).join("");
-
-        return `<article class="card ${isPast ? "past" : ""} ${isNext ? "next" : ""} ${expandedClass}" data-key="${escapeHtml(key)}">
-          <div class="card-main">
-            <div class="card-left">
-              <div class="time-block">
-                <div class="time-range">
-                  <span>${escapeHtml(t.depTime)}</span>
-                  <span class="time-arrow">→</span>
-                  <span>${escapeHtml(t.arrTime)}</span>
-                </div>
-                <div class="time-meta">
-                  ${escapeHtml(formatDuration(t.durationMin))}・停靠 ${escapeHtml(t.stopCount)} 站
-                </div>
-              </div>
-            </div>
-            <div class="card-mid">
-              <div class="train-title">
-                <span class="badge ${catClass}">${escapeHtml(t.typeName)}</span>
-                <span>${escapeHtml(t.trainNo)} 次</span>
-                ${head ? `<span style="color:var(--muted);font-weight:500;">${escapeHtml(head)}</span>` : ""}
-                ${tags}
-              </div>
-              ${t.note ? `<div class="train-note">${escapeHtml(t.note)}</div>` : ""}
-            </div>
-            <div class="card-right">
-              <span class="${statusClass}">${escapeHtml(statusText)}</span>
-              <button type="button" class="copy-btn" data-train="${escapeHtml(t.trainNo)}">複製</button>
-            </div>
-          </div>
-          <div class="stops-drawer">
-            <div class="stops-grid">${stopsHtml}</div>
-          </div>
-        </article>`;
-      }).join("");
-
-      listEl.querySelectorAll(".card-main").forEach((el) => {
-        el.addEventListener("click", (e) => {
-          if (e.target.closest(".copy-btn")) return;
-          const card = el.closest(".card");
-          const key = card.dataset.key;
-          if (state.expanded.has(key)) {
-            state.expanded.delete(key);
-            card.classList.remove("expanded");
-          } else {
-            state.expanded.add(key);
-            card.classList.add("expanded");
-          }
-        });
-      });
-
-      listEl.querySelectorAll(".copy-btn").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const train = filtered.find((t) => t.trainNo === btn.dataset.train);
-          if (train) copyText(buildCopyText(train), btn);
+      showNotice("");
+      const trains = routeTrains();
+      const now = taiwanParts().seconds;
+      const next = trains.find((train) => train.depSeconds + train.delay * 60 >= now);
+      byId("route-title").textContent = `${from?.name || "出發站"} → ${to?.name || "抵達站"}`;
+      byId("route-sub").textContent = `${state.timetable.trainDate || "今日"}・顯示 ${trains.length} 班直達列車・點擊班次查看沿途停靠`;
+      renderSummary(trains);
+      const list = byId("train-list");
+      if (!trains.length) {
+        list.innerHTML = `<div class="empty-state"><div class="empty-icon">↗</div><strong>找不到符合條件的直達班次</strong><div style="margin-top:7px">請確認車站、車種篩選或關閉「只看未發車」。</div></div>`;
+        return;
+      }
+      list.innerHTML = trains.map((train) => renderTrain(train, next?.no)).join("");
+      list.querySelectorAll(".card-main").forEach((button) => {
+        button.addEventListener("click", () => {
+          const key = button.dataset.key;
+          const expanded = state.expanded.has(key);
+          expanded ? state.expanded.delete(key) : state.expanded.add(key);
+          button.closest(".train-card").classList.toggle("expanded", !expanded);
+          button.setAttribute("aria-expanded", String(!expanded));
         });
       });
     }
 
-    function bindControls() {
-      document.querySelectorAll(".dir-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".dir-btn").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          state.dir = btn.dataset.dir;
-          renderList();
-          updateClockAndCountdown();
-        });
-      });
-
-      document.querySelectorAll("#type-chips .chip").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll("#type-chips .chip").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          state.typeFilter = btn.dataset.type;
-          renderList();
-          updateClockAndCountdown();
-        });
-      });
-
-      document.querySelectorAll("#period-chips .chip").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll("#period-chips .chip").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          state.periodFilter = btn.dataset.period;
-          renderList();
-          updateClockAndCountdown();
-        });
-      });
-
-      document.getElementById("search-input").addEventListener("input", (e) => {
-        state.search = e.target.value;
-        renderList();
-        updateClockAndCountdown();
-      });
-
-      document.getElementById("upcoming-only").addEventListener("change", (e) => {
-        state.upcomingOnly = e.target.checked;
-        renderList();
-        updateClockAndCountdown();
-      });
+    function updateSelection() {
+      state.fromId = byId("from-station").value;
+      state.toId = byId("to-station").value;
+      render();
     }
 
-    async function loadTimetable() {
-      const banner = document.getElementById("status-banner");
-      const listEl = document.getElementById("train-list");
+    async function loadLive() {
       try {
-        const res = await fetch("./timetable.json", { cache: "no-store" });
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        const data = await res.json();
-        if (!data || !data.trains) {
-          throw new Error("timetable.json 格式不正確");
-        }
-        state.data = data;
-        const fetchedLabel = formatFetchedAt(data.fetchedAt);
-        document.getElementById("source-info").textContent =
-          `${data.source || "TDX"}｜班表日期 ${data.trainDate || "—"}｜抓取於 ${fetchedLabel || "—"}`;
-        renderList();
-        updateClockAndCountdown();
-      } catch (err) {
-        banner.className = "banner error";
-        banner.textContent = `無法載入 timetable.json（${err.message}）。請確認已透過 GitHub Actions 抓取 TDX 資料並部署至 GitHub Pages（勿直接雙擊本機 HTML 檔案開啟）。`;
-        document.getElementById("source-info").textContent = "資料載入失敗";
-        document.getElementById("hero-train").textContent = "尚未載入時刻表資料";
-        listEl.innerHTML = `<div class="empty-state">尚未取得 TDX 時刻表檔案 <code>timetable.json</code>，請先完成 Secrets 設定並執行 GitHub Actions 工作流程。</div>`;
+        const response = await fetch("./live.json", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state.live = await response.json();
+        byId("live-label").textContent = "即時資料已連線";
+        render();
+      } catch (error) {
+        byId("live-label").textContent = "誤點資訊暫缺";
+        byId("delay-count").textContent = "暫無即時資料";
+        byId("delay-updated").textContent = error.message;
       }
     }
 
-    bindControls();
-    updateClockAndCountdown();
-    setInterval(updateClockAndCountdown, 1000);
-    loadTimetable();
+    async function init() {
+      refreshClock();
+      try {
+        const response = await fetch("./timetable.json", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state.timetable = await response.json();
+        if (!Array.isArray(state.timetable.stations) || !Array.isArray(state.timetable.trains)) {
+          throw new Error("時刻表資料格式不正確");
+        }
+        stationOptions();
+        byId("footer-update").innerHTML = `班表更新：${escapeHtml(formatUpdated(state.timetable.fetchedAt))}<br />誤點資訊以現場營運公告為準。`;
+        render();
+        await loadLive();
+      } catch (error) {
+        byId("live-label").textContent = "資料連線失敗";
+        showNotice(`無法載入時刻表（${error.message}）。請透過 GitHub Pages 或本機 HTTP 伺服器開啟，並確認 GitHub Actions 已成功產生資料檔。`);
+        byId("next-time").textContent = "資料未載入";
+        byId("train-list").innerHTML = `<div class="empty-state"><div class="empty-icon">!</div>目前無法取得時刻表資料。</div>`;
+      }
+    }
+
+    byId("search-button").addEventListener("click", updateSelection);
+    byId("from-station").addEventListener("change", updateSelection);
+    byId("to-station").addEventListener("change", updateSelection);
+    byId("swap-stations").addEventListener("click", () => {
+      const from = byId("from-station").value;
+      byId("from-station").value = byId("to-station").value;
+      byId("to-station").value = from;
+      updateSelection();
+    });
+    byId("type-filter").addEventListener("change", (event) => {
+      state.type = event.target.value;
+      render();
+    });
+    byId("future-only").addEventListener("change", (event) => {
+      state.futureOnly = event.target.checked;
+      render();
+    });
+    document.querySelectorAll(".popular-btn").forEach((button) => button.addEventListener("click", () => {
+      const stations = state.timetable?.stations || [];
+      const from = stations.find((station) => station.name === button.dataset.from);
+      const to = stations.find((station) => station.name === button.dataset.to);
+      if (!from || !to) return;
+      byId("from-station").value = from.id;
+      byId("to-station").value = to.id;
+      updateSelection();
+    }));
+    setInterval(refreshClock, 1000);
+    setInterval(loadLive, 60000);
+    setInterval(render, 60000);
+    init();
   </script>
 </body>
 </html>

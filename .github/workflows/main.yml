@@ -1,11 +1,10 @@
-name: Deploy TRA timetable to GitHub Pages
+name: Deploy Railgo to GitHub Pages
 
 on:
   push:
     branches: ["main"]
   schedule:
-    # 每天 UTC 16:23 = 台灣時間 00:23 自動更新當日班表
-    - cron: "23 16 * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +14,7 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -30,7 +29,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Fetch real TRA timetable from TDX
+      - name: Refresh timetable and live delays
         env:
           TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
           TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
