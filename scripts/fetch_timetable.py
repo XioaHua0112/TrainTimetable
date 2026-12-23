@@ -19,8 +19,17 @@ STATION_API_BASE_V2 = "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA"
 LIVE_API_BASE = "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA"
 OUTPUT_DIR = Path("_site")
 DATE_RANGE_DAYS = 3
+PUBLIC_SITE_URL = os.environ.get("RAILGO_PUBLIC_URL", "https://xioahua0112.github.io/TrainTimetable").rstrip("/")
 TW_TZ = timezone(timedelta(hours=8))
 USER_AGENT = "Railgo-GitHubActions/2.0"
+API_QUOTA = {
+    "provided": False,
+    "limit": None,
+    "remaining": None,
+    "reset": "",
+    "requests": 0,
+    "observedAt": "",
+}
 
 
 def read_response_text(response) -> str:
@@ -34,6 +43,33 @@ def get_zh(value) -> str:
     if isinstance(value, dict):
         return str(value.get("Zh_tw") or value.get("En") or "").strip()
     return str(value or "").strip()
+
+
+def observe_api_headers(headers) -> None:
+    API_QUOTA["requests"] += 1
+    names = {str(name).lower(): value for name, value in headers.items()}
+
+    def first(*candidates):
+        for candidate in candidates:
+            if names.get(candidate.lower()) is not None:
+                return names[candidate.lower()]
+        return None
+
+    limit = first("x-ratelimit-limit", "x-rate-limit-limit", "ratelimit-limit")
+    remaining = first("x-ratelimit-remaining", "x-rate-limit-remaining", "ratelimit-remaining")
+    reset = first("x-ratelimit-reset", "x-rate-limit-reset", "ratelimit-reset")
+    if limit is not None or remaining is not None or reset is not None:
+        API_QUOTA["provided"] = True
+    try:
+        API_QUOTA["limit"] = int(limit) if limit is not None else API_QUOTA["limit"]
+    except (TypeError, ValueError):
+        pass
+    try:
+        API_QUOTA["remaining"] = int(remaining) if remaining is not None else API_QUOTA["remaining"]
+    except (TypeError, ValueError):
+        pass
+    API_QUOTA["reset"] = str(reset or API_QUOTA["reset"] or "")
+    API_QUOTA["observedAt"] = datetime.now(TW_TZ).isoformat(timespec="seconds")
 
 
 def is_flag_on(value) -> bool:
@@ -102,8 +138,10 @@ def fetch_json(url: str, token: str, description: str) -> dict | list:
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
+                observe_api_headers(response.headers)
                 return json.loads(read_response_text(response))
         except urllib.error.HTTPError as error:
+            observe_api_headers(error.headers or {})
             body = error.read().decode("utf-8", errors="replace")[:500]
             last_error = RuntimeError(f"取得{description}失敗 (HTTP {error.code}): {body}")
             if error.code != 429 or attempt == 2:
@@ -118,6 +156,22 @@ def fetch_json(url: str, token: str, description: str) -> dict | list:
                 raise last_error from error
             time.sleep(3 * (attempt + 1))
     raise last_error or RuntimeError(f"取得{description}失敗")
+
+
+def fetch_public_json(url: str, description: str) -> dict | list:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "Accept-Encoding": "gzip",
+            "User-Agent": USER_AGENT,
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(read_response_text(response))
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"讀取公開快取失敗：{description}：{error}") from error
 
 
 def normalize_timetable(raw_data: dict) -> tuple[list[dict], list[dict]]:
@@ -273,6 +327,57 @@ def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+def valid_snapshot(payload, date_value: str) -> bool:
+    return (
+        isinstance(payload, dict)
+        and payload.get("trainDate") == date_value
+        and isinstance(payload.get("stations"), list)
+        and isinstance(payload.get("trains"), list)
+    )
+
+
+def load_cached_snapshot(date_value: str, today: str) -> dict | None:
+    path = "timetable.json" if date_value == today else f"timetables/timetable-{date_value}.json"
+    try:
+        payload = fetch_public_json(f"{PUBLIC_SITE_URL}/{path}", f"{date_value} 快取班表")
+        return payload if valid_snapshot(payload, date_value) else None
+    except RuntimeError as error:
+        print(f"快取未命中：{error}", file=sys.stderr)
+        return None
+
+
+def cached_station_metadata(snapshots: list[dict]) -> list[dict]:
+    for snapshot in snapshots:
+        stations = snapshot.get("stations") or []
+        mapped = sum(
+            1
+            for station in stations
+            if station.get("county") and station.get("county") != "其他地區"
+        )
+        if stations and mapped / len(stations) >= 0.8:
+            return stations
+    return []
+
+
+def fetch_daily_snapshot(token: str, station_metadata: list[dict], date_value: str) -> dict:
+    daily = fetch_json(
+        f"{TIMETABLE_API_BASE}/DailyTrainTimetable/TrainDate/{date_value}?%24format=JSON",
+        token,
+        f"{date_value} 台鐵時刻表",
+    )
+    stations, trains = normalize_timetable(daily)
+    apply_station_metadata(stations, station_metadata)
+    return {
+        "version": 2,
+        "source": "TDX 台鐵 v3",
+        "trainDate": str(daily.get("TrainDate") or date_value),
+        "srcUpdateTime": str(daily.get("UpdateTime") or ""),
+        "fetchedAt": datetime.now(TW_TZ).isoformat(timespec="seconds"),
+        "stations": stations,
+        "trains": trains,
+    }
+
+
 def main() -> None:
     client_id = os.environ.get("TDX_CLIENT_ID", "").strip()
     client_secret = os.environ.get("TDX_CLIENT_SECRET", "").strip()
@@ -282,25 +387,32 @@ def main() -> None:
 
     now_tw = datetime.now(TW_TZ)
     train_date = now_tw.strftime("%Y-%m-%d")
+    desired_dates = [
+        (now_tw + timedelta(days=offset)).strftime("%Y-%m-%d")
+        for offset in range(DATE_RANGE_DAYS)
+    ]
+    cached_snapshots = [
+        snapshot
+        for snapshot in (
+            load_cached_snapshot(date_value, train_date)
+            for date_value in desired_dates
+        )
+        if snapshot
+    ]
+    cached_by_date = {snapshot["trainDate"]: snapshot for snapshot in cached_snapshots}
+    station_metadata = cached_station_metadata(cached_snapshots)
     token = fetch_access_token(client_id, client_secret)
+    if not station_metadata:
+        station_metadata = fetch_station_metadata(token)
 
-    station_metadata = fetch_station_metadata(token)
-    today = fetch_json(
-        f"{TIMETABLE_API_BASE}/DailyTrainTimetable/TrainDate/{train_date}?%24format=JSON",
-        token,
-        f"{train_date} 台鐵時刻表",
-    )
-    stations, trains = normalize_timetable(today)
-    apply_station_metadata(stations, station_metadata)
-    snapshots: list[dict] = [{
-        "version": 2,
-        "source": "TDX 台鐵 v3",
-        "trainDate": str(today.get("TrainDate") or train_date),
-        "srcUpdateTime": str(today.get("UpdateTime") or ""),
-        "fetchedAt": now_tw.isoformat(timespec="seconds"),
-        "stations": stations,
-        "trains": trains,
-    }]
+    today_snapshot = cached_by_date.get(train_date)
+    if today_snapshot:
+        apply_station_metadata(today_snapshot["stations"], station_metadata)
+    else:
+        today_snapshot = fetch_daily_snapshot(token, station_metadata, train_date)
+    snapshots = [today_snapshot]
+    stations = today_snapshot["stations"]
+    trains = today_snapshot["trains"]
 
     try:
         delays = fetch_json(
@@ -314,32 +426,22 @@ def main() -> None:
         delays = []
         print(f"警告：{delay_error}；網站仍會部署正常班表。", file=sys.stderr)
 
-    for offset in range(1, DATE_RANGE_DAYS):
-        date_value = (now_tw + timedelta(days=offset)).strftime("%Y-%m-%d")
+    for date_value in desired_dates[1:]:
+        cached = cached_by_date.get(date_value)
+        if cached:
+            apply_station_metadata(cached["stations"], station_metadata)
+            snapshots.append(cached)
+            continue
         time.sleep(1.5)
         try:
-            daily = fetch_json(
-                f"{TIMETABLE_API_BASE}/DailyTrainTimetable/TrainDate/{date_value}?%24format=JSON",
-                token,
-                f"{date_value} 台鐵時刻表",
-            )
-            daily_stations, daily_trains = normalize_timetable(daily)
-            apply_station_metadata(daily_stations, station_metadata)
-            snapshots.append(
-                {
-                    "version": 2,
-                    "source": "TDX 台鐵 v3",
-                    "trainDate": str(daily.get("TrainDate") or date_value),
-                    "srcUpdateTime": str(daily.get("UpdateTime") or ""),
-                    "fetchedAt": now_tw.isoformat(timespec="seconds"),
-                    "stations": daily_stations,
-                    "trains": daily_trains,
-                }
-            )
+            snapshots.append(fetch_daily_snapshot(token, station_metadata, date_value))
         except RuntimeError as error:
             print(f"警告：{date_value} 班表無法取得，將從可選日期略過：{error}", file=sys.stderr)
 
     normalized_delays = normalize_delays(delays)
+    final_quota = dict(API_QUOTA)
+    for snapshot in snapshots:
+        snapshot["apiQuota"] = final_quota
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     timetable_dir = OUTPUT_DIR / "timetables"
@@ -353,6 +455,7 @@ def main() -> None:
             "today": train_date,
             "dates": [snapshot["trainDate"] for snapshot in snapshots],
             "fetchedAt": now_tw.isoformat(timespec="seconds"),
+            "apiQuota": final_quota,
         },
     )
     write_json(
@@ -364,6 +467,7 @@ def main() -> None:
             "delays": normalized_delays,
             "available": not delay_error,
             "error": delay_error,
+            "apiQuota": final_quota,
         },
     )
     print(f"Saved timetable: {len(stations)} stations, {len(trains)} trains")

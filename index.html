@@ -351,6 +351,10 @@
         <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2"/></svg>即時官方資料</span>
         <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2"/></svg>台灣時間 <strong id="clock">--:--</strong></span>
         <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M7 4v6m10-6v6M5 11v9h14v-9" stroke="currentColor" stroke-width="2"/></svg><span id="today-label">今日班表</span></span>
+        <span title="Actions 上次更新時，TDX 回應提供的 API 限額快照">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 19V9m5 10V5m5 14v-7m5 7V3" stroke="currentColor" stroke-width="2"/></svg>
+          <span id="quota-label">TDX 額度：讀取中</span>
+        </span>
       </div>
     </div>
   </section>
@@ -540,6 +544,22 @@
 
     function formatDateLabel(date) {
       return String(date || "").slice(5).replace("-", "/") || "今日";
+    }
+
+    function renderQuota() {
+      const quota = state.live.apiQuota || state.timetable?.apiQuota;
+      const label = byId("quota-label");
+      if (!quota) {
+        label.textContent = "TDX 額度：未提供";
+        return;
+      }
+      if (quota.provided && Number.isFinite(Number(quota.remaining))) {
+        const limit = Number.isFinite(Number(quota.limit)) ? ` / ${quota.limit}` : "";
+        label.textContent = `TDX 剩餘：${quota.remaining}${limit}`;
+      } else {
+        const requests = Number(quota.requests || 0);
+        label.textContent = `TDX 額度未提供・本次更新 ${requests} 次`;
+      }
     }
 
     const countyOrder = [
@@ -837,6 +857,7 @@
         const response = await fetch("./live.json", { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         state.live = await response.json();
+        renderQuota();
         if (state.live.available === false) {
           byId("live-label").textContent = "誤點資訊暫缺";
           render();
@@ -848,6 +869,7 @@
         return true;
       } catch (error) {
         state.live = { ...state.live, available: false, error: error.message };
+        renderQuota();
         byId("live-label").textContent = "誤點資訊暫缺";
         byId("delay-count").textContent = "暫無即時資料";
         byId("delay-updated").textContent = error.message;
@@ -903,6 +925,7 @@
         const previousFrom = state.fromId;
         const previousTo = state.toId;
         await loadTimetable();
+        renderQuota();
         stationOptions();
         if (state.timetable.stations.some((station) => station.id === previousFrom) &&
             state.timetable.stations.some((station) => station.id === previousTo)) {
