@@ -4,6 +4,7 @@
 import gzip
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -162,6 +163,34 @@ def normalize_timetable(raw_data: dict) -> tuple[list[dict], list[dict]]:
     return ordered_stations, trains
 
 
+def station_county(address: str) -> str:
+    match = re.match(
+        r"^(基隆市|臺北市|台北市|新北市|桃園市|新竹縣|新竹市|苗栗縣|臺中市|台中市|"
+        r"彰化縣|南投縣|雲林縣|嘉義縣|嘉義市|臺南市|台南市|高雄市|屏東縣|"
+        r"宜蘭縣|花蓮縣|臺東縣|台東縣|澎湖縣|金門縣|連江縣)",
+        address.strip(),
+    )
+    if not match:
+        return "其他地區"
+    return match.group(1).replace("台北", "臺北").replace("台中", "臺中").replace("台南", "臺南").replace("台東", "臺東")
+
+
+def apply_station_metadata(stations: list[dict], raw_metadata: dict | list) -> None:
+    rows = raw_metadata.get("Stations") if isinstance(raw_metadata, dict) else raw_metadata
+    if not isinstance(rows, list):
+        return
+    metadata = {
+        str(row.get("StationID") or "").strip(): row
+        for row in rows
+        if isinstance(row, dict)
+    }
+    for station in stations:
+        row = metadata.get(station["id"], {})
+        address = str(row.get("StationAddress") or "").strip()
+        station["county"] = station_county(address)
+        station["address"] = address
+
+
 def delay_rows(raw_data: dict | list) -> list[dict]:
     if isinstance(raw_data, list):
         return [row for row in raw_data if isinstance(row, dict)]
@@ -217,6 +246,18 @@ def main() -> None:
         "台鐵時刻表",
     )
     stations, trains = normalize_timetable(timetable)
+    try:
+        station_metadata = fetch_json(
+            f"{TIMETABLE_API_BASE}/Station?%24format=JSON",
+            token,
+            "台鐵車站資料",
+        )
+        apply_station_metadata(stations, station_metadata)
+    except RuntimeError as error:
+        print(f"警告：{error}；站點將先以其他地區顯示。", file=sys.stderr)
+        for station in stations:
+            station.setdefault("county", "其他地區")
+            station.setdefault("address", "")
     try:
         delays = fetch_json(
             f"{LIVE_API_BASE}/LiveTrainDelay?%24format=JSON",

@@ -131,6 +131,19 @@
     .today-pill { padding: 6px 10px; color: var(--blue); background: var(--blue-soft); border-radius: 8px; font-size: .78rem; font-weight: 700; }
     .station-grid { display: grid; grid-template-columns: 1fr 46px 1fr auto; gap: 12px; align-items: end; }
     .field-label { display: block; margin: 0 0 7px 2px; color: var(--muted); font-size: .76rem; font-weight: 700; }
+    .station-picker { display: flex; flex-direction: column; gap: 7px; }
+    .station-tools { display: grid; grid-template-columns: 116px 1fr; gap: 7px; }
+    .county-filter, .station-search {
+      min-width: 0;
+      height: 36px;
+      padding: 0 10px;
+      color: var(--ink);
+      background: #f9fbfd;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      font-size: .74rem;
+    }
+    .station-search::placeholder { color: #96a4b1; }
     .select-wrap { position: relative; }
     .select-wrap svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--blue); }
     .select-wrap select {
@@ -272,6 +285,7 @@
       main { padding-left: 12px; padding-right: 12px; }
       .search-panel { padding: 18px 15px; border-radius: 16px; }
       .station-grid { grid-template-columns: 1fr 38px 1fr; gap: 7px; }
+      .station-tools { grid-template-columns: 1fr; }
       .select-wrap select { padding-left: 12px; padding-right: 28px; font-size: .88rem; }
       .select-wrap svg { display: none; }
       .swap-btn { width: 38px; }
@@ -325,9 +339,15 @@
       <div class="station-grid">
         <label>
           <span class="field-label">出發站</span>
-          <span class="select-wrap">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="2"/></svg>
-            <select id="from-station" aria-label="出發站"></select>
+          <span class="station-picker">
+            <span class="station-tools">
+              <select id="from-county" class="county-filter" aria-label="出發站縣市"></select>
+              <input id="from-search" class="station-search" type="search" placeholder="輸入站名，例如潭子" aria-label="搜尋出發站" />
+            </span>
+            <span class="select-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="2"/></svg>
+              <select id="from-station" aria-label="出發站"></select>
+            </span>
           </span>
         </label>
         <button id="swap-stations" class="swap-btn" type="button" aria-label="交換出發站與抵達站">
@@ -335,9 +355,15 @@
         </button>
         <label>
           <span class="field-label">抵達站</span>
-          <span class="select-wrap">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 21V5m0 0c4-2 6 2 11 0v9c-5 2-7-2-11 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <select id="to-station" aria-label="抵達站"></select>
+          <span class="station-picker">
+            <span class="station-tools">
+              <select id="to-county" class="county-filter" aria-label="抵達站縣市"></select>
+              <input id="to-search" class="station-search" type="search" placeholder="輸入站名，例如新豐" aria-label="搜尋抵達站" />
+            </span>
+            <span class="select-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 21V5m0 0c4-2 6 2 11 0v9c-5 2-7-2-11 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <select id="to-station" aria-label="抵達站"></select>
+            </span>
           </span>
         </label>
         <button id="search-button" class="search-btn" type="button">查詢班次</button>
@@ -470,18 +496,82 @@
       if (state.timetable) byId("date-pill").textContent = `${now.short} 今日班表`;
     }
 
+    const countyOrder = [
+      "基隆市", "臺北市", "新北市", "桃園市", "新竹縣", "新竹市", "苗栗縣",
+      "臺中市", "彰化縣", "南投縣", "雲林縣", "嘉義縣", "嘉義市", "臺南市",
+      "高雄市", "屏東縣", "宜蘭縣", "花蓮縣", "臺東縣", "澎湖縣", "金門縣",
+      "連江縣", "其他地區"
+    ];
+
+    function stationCounty(station) {
+      return station.county || "其他地區";
+    }
+
+    function stationMatches(station, query) {
+      const text = query.trim().toLocaleLowerCase();
+      if (!text) return true;
+      return [station.name, station.en, stationCounty(station), station.id]
+        .some((value) => String(value || "").toLocaleLowerCase().includes(text));
+    }
+
+    function setupStationCounties(prefix) {
+      const select = byId(`${prefix}-county`);
+      const counties = [...new Set(state.timetable.stations.map(stationCounty))];
+      counties.sort((a, b) => {
+        const aIndex = countyOrder.indexOf(a);
+        const bIndex = countyOrder.indexOf(b);
+        return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex) || a.localeCompare(b, "zh-Hant");
+      });
+      select.innerHTML = `<option value="">全部縣市</option>` + counties.map((county) =>
+        `<option value="${escapeHtml(county)}">${escapeHtml(county)}</option>`
+      ).join("");
+    }
+
+    function filterStationOptions(prefix, selectedId, selectExact = false) {
+      const county = byId(`${prefix}-county`).value;
+      const search = byId(`${prefix}-search`).value;
+      const stations = state.timetable.stations.filter((station) =>
+        (!county || stationCounty(station) === county) && stationMatches(station, search)
+      );
+      const grouped = new Map();
+      stations.forEach((station) => {
+        const group = stationCounty(station);
+        if (!grouped.has(group)) grouped.set(group, []);
+        grouped.get(group).push(station);
+      });
+      const orderedGroups = [...grouped.entries()].sort((a, b) => {
+        const aIndex = countyOrder.indexOf(a[0]);
+        const bIndex = countyOrder.indexOf(b[0]);
+        return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex);
+      });
+      const select = byId(`${prefix}-station`);
+      select.innerHTML = stations.length ? orderedGroups.map(([city, cityStations]) =>
+        `<optgroup label="${escapeHtml(city)}">${cityStations.map((station) =>
+          `<option value="${escapeHtml(station.id)}">${escapeHtml(station.name)}${station.en ? ` / ${escapeHtml(station.en)}` : ""}</option>`
+        ).join("")}</optgroup>`
+      ).join("") : `<option value="">查無符合站點</option>`;
+
+      if (selectExact) {
+        const exact = stations.find((station) =>
+          station.name === search.trim() ||
+          String(station.en || "").toLocaleLowerCase() === search.trim().toLocaleLowerCase()
+        );
+        if (exact) selectedId = exact.id;
+      }
+      const nextId = stations.some((station) => station.id === selectedId) ? selectedId : stations[0]?.id || "";
+      select.value = nextId;
+      return nextId;
+    }
+
     function stationOptions() {
       const stations = state.timetable?.stations || [];
-      const markup = stations.map((station) =>
-        `<option value="${escapeHtml(station.id)}">${escapeHtml(station.name)}${station.en ? ` / ${escapeHtml(station.en)}` : ""}</option>`
-      ).join("");
-      byId("from-station").innerHTML = markup;
-      byId("to-station").innerHTML = markup;
+      setupStationCounties("from");
+      setupStationCounties("to");
       const findStation = (name) => stations.find((station) => station.name === name)?.id || "";
       state.fromId = findStation("潭子") || stations[0]?.id || "";
       state.toId = findStation("新豐") || stations[1]?.id || state.fromId;
-      byId("from-station").value = state.fromId;
-      byId("to-station").value = state.toId;
+      filterStationOptions("from", state.fromId);
+      filterStationOptions("to", state.toId);
     }
 
     function getStation(id) {
@@ -641,6 +731,20 @@
       render();
     }
 
+    function bindStationFilters(prefix) {
+      byId(`${prefix}-county`).addEventListener("change", () => {
+        const selected = filterStationOptions(prefix, byId(`${prefix}-station`).value);
+        byId(`${prefix}-station`).value = selected;
+        updateSelection();
+      });
+      byId(`${prefix}-search`).addEventListener("input", () => {
+        const selected = filterStationOptions(prefix, byId(`${prefix}-station`).value, true);
+        byId(`${prefix}-station`).value = selected;
+        updateSelection();
+      });
+      byId(`${prefix}-station`).addEventListener("change", updateSelection);
+    }
+
     async function loadLive() {
       try {
         const response = await fetch("./live.json", { cache: "no-store" });
@@ -727,10 +831,16 @@
 
     byId("search-button").addEventListener("click", updateSelection);
     byId("refresh-button").addEventListener("click", () => refreshData({ announce: true }));
-    byId("from-station").addEventListener("change", updateSelection);
-    byId("to-station").addEventListener("change", updateSelection);
+    bindStationFilters("from");
+    bindStationFilters("to");
     byId("swap-stations").addEventListener("click", () => {
       const from = byId("from-station").value;
+      byId("from-county").value = "";
+      byId("to-county").value = "";
+      byId("from-search").value = "";
+      byId("to-search").value = "";
+      filterStationOptions("from", from);
+      filterStationOptions("to", byId("to-station").value);
       byId("from-station").value = byId("to-station").value;
       byId("to-station").value = from;
       updateSelection();
@@ -748,6 +858,12 @@
       const from = stations.find((station) => station.name === button.dataset.from);
       const to = stations.find((station) => station.name === button.dataset.to);
       if (!from || !to) return;
+      byId("from-county").value = "";
+      byId("to-county").value = "";
+      byId("from-search").value = "";
+      byId("to-search").value = "";
+      filterStationOptions("from", from.id);
+      filterStationOptions("to", to.id);
       byId("from-station").value = from.id;
       byId("to-station").value = to.id;
       updateSelection();
