@@ -1,8 +1,11 @@
-name: Deploy static HTML to GitHub Pages
+name: Deploy TRA timetable to GitHub Pages
 
 on:
   push:
     branches: ["main"]
+  schedule:
+    # 每天 UTC 16:23 = 台灣時間 00:23 自動更新當日班表
+    - cron: "23 16 * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,16 +26,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fetch real TRA timetable from TDX
+        env:
+          TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+        run: python3 scripts/fetch_timetable.py
+      - name: Package site
+        run: cp index.html _site/index.html
       - name: Setup Pages
         uses: actions/configure-pages@v5
-      - name: Package site
-        run: |
-          mkdir _site
-          cp index.html _site/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '_site'
+          path: "_site"
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
