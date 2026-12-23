@@ -342,7 +342,7 @@
           <span class="station-picker">
             <span class="station-tools">
               <select id="from-county" class="county-filter" aria-label="出發站縣市"></select>
-              <input id="from-search" class="station-search" type="search" placeholder="輸入站名，例如潭子" aria-label="搜尋出發站" />
+              <input id="from-search" class="station-search" type="search" placeholder="搜尋全台站名，例如潭子" aria-label="搜尋出發站" />
             </span>
             <span class="select-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="2"/></svg>
@@ -358,7 +358,7 @@
           <span class="station-picker">
             <span class="station-tools">
               <select id="to-county" class="county-filter" aria-label="抵達站縣市"></select>
-              <input id="to-search" class="station-search" type="search" placeholder="輸入站名，例如新豐" aria-label="搜尋抵達站" />
+              <input id="to-search" class="station-search" type="search" placeholder="搜尋全台站名，例如新豐" aria-label="搜尋抵達站" />
             </span>
             <span class="select-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 21V5m0 0c4-2 6 2 11 0v9c-5 2-7-2-11 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -528,8 +528,8 @@
     }
 
     function filterStationOptions(prefix, selectedId, selectExact = false) {
-      const county = byId(`${prefix}-county`).value;
       const search = byId(`${prefix}-search`).value;
+      const county = search.trim() ? "" : byId(`${prefix}-county`).value;
       const stations = state.timetable.stations.filter((station) =>
         (!county || stationCounty(station) === county) && stationMatches(station, search)
       );
@@ -738,6 +738,9 @@
         updateSelection();
       });
       byId(`${prefix}-search`).addEventListener("input", () => {
+        if (byId(`${prefix}-search`).value.trim()) {
+          byId(`${prefix}-county`).value = "";
+        }
         const selected = filterStationOptions(prefix, byId(`${prefix}-station`).value, true);
         byId(`${prefix}-station`).value = selected;
         updateSelection();
