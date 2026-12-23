@@ -948,7 +948,7 @@
       if (!state.availableDates.includes(requestedDate)) {
         state.selectedDate = state.timetable?.trainDate || state.availableDates[0];
         event.target.value = state.selectedDate;
-        showNotice("該日期尚未提供班表，請選擇 7 日預定範圍內的日期。");
+        showNotice("該日期尚未提供班表，請選擇目前可用的預定日期。");
         return;
       }
       state.selectedDate = requestedDate;
