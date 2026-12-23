@@ -75,6 +75,22 @@
     .nav-right { display: flex; align-items: center; gap: 18px; color: #d7e8f5; font-size: .82rem; }
     .live-indicator { display: flex; align-items: center; gap: 7px; }
     .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #5be1a2; box-shadow: 0 0 0 5px rgba(91,225,162,.13); }
+    .refresh-btn {
+      min-height: 34px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 11px;
+      color: white;
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.25);
+      border-radius: 9px;
+      font-size: .76rem;
+    }
+    .refresh-btn:hover { background: rgba(255,255,255,.18); }
+    .refresh-btn:disabled { cursor: wait; opacity: .65; }
+    .refresh-btn.loading svg { animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .source-link { color: inherit; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.35); }
     .hero {
       position: relative;
@@ -156,6 +172,7 @@
     .popular-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 18px; color: var(--muted); font-size: .76rem; }
     .popular-btn { padding: 5px 10px; color: var(--muted); background: white; border: 1px solid var(--line); border-radius: 999px; }
     .popular-btn:hover { color: var(--blue); border-color: #a9cae2; background: var(--blue-soft); }
+    .popular-btn.favorite { color: #96620a; background: var(--amber-soft); border-color: #f0d59b; font-weight: 750; }
     .notice { display: none; margin: 16px 0 0; padding: 11px 13px; color: var(--amber); background: var(--amber-soft); border: 1px solid #f2dba9; border-radius: 10px; font-size: .82rem; line-height: 1.55; }
     .notice.visible { display: block; }
     .dashboard { margin-top: 28px; }
@@ -249,6 +266,8 @@
       .nav, .hero-inner { padding-left: 16px; padding-right: 16px; }
       .nav-right .source-link { display: none; }
       .brand-sub { display: none; }
+      .nav-right { gap: 10px; }
+      .live-indicator { display: none; }
       .hero-inner { padding-top: 36px; padding-bottom: 70px; }
       main { padding-left: 12px; padding-right: 12px; }
       .search-panel { padding: 18px 15px; border-radius: 16px; }
@@ -275,6 +294,10 @@
       </div>
       <div class="nav-right">
         <span class="live-indicator"><span class="live-dot"></span><span id="live-label">連線更新中</span></span>
+        <button id="refresh-button" class="refresh-btn" type="button" title="重新取得班表與誤點資訊">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M18.5 9A7 7 0 0 0 6 6.5L4 9m2 6a7 7 0 0 0 11.5 2.5L20 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>即時刷新</span>
+        </button>
         <a class="source-link" href="https://tdx.transportdata.tw/" target="_blank" rel="noreferrer">資料：TDX</a>
       </div>
     </nav>
@@ -320,10 +343,10 @@
         <button id="search-button" class="search-btn" type="button">查詢班次</button>
       </div>
       <div class="popular-row">
-        <span>熱門路線</span>
+        <span>最愛與熱門</span>
+        <button class="popular-btn favorite" type="button" data-from="潭子" data-to="新豐">★ 潭子 ↔ 新豐</button>
         <button class="popular-btn" type="button" data-from="臺北" data-to="臺中">臺北 → 臺中</button>
         <button class="popular-btn" type="button" data-from="臺北" data-to="花蓮">臺北 → 花蓮</button>
-        <button class="popular-btn" type="button" data-from="新豐" data-to="潭子">新豐 → 潭子</button>
         <button class="popular-btn" type="button" data-from="高雄" data-to="臺東">高雄 → 臺東</button>
       </div>
       <div id="notice" class="notice" role="status"></div>
@@ -455,8 +478,8 @@
       byId("from-station").innerHTML = markup;
       byId("to-station").innerHTML = markup;
       const findStation = (name) => stations.find((station) => station.name === name)?.id || "";
-      state.fromId = findStation("新豐") || stations[0]?.id || "";
-      state.toId = findStation("潭子") || stations[1]?.id || state.fromId;
+      state.fromId = findStation("潭子") || stations[0]?.id || "";
+      state.toId = findStation("新豐") || stations[1]?.id || state.fromId;
       byId("from-station").value = state.fromId;
       byId("to-station").value = state.toId;
     }
@@ -608,37 +631,79 @@
         const response = await fetch("./live.json", { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         state.live = await response.json();
-        byId("live-label").textContent = "即時資料已連線";
+        byId("live-label").textContent = `已更新 ${formatUpdated(state.live.srcUpdateTime || state.live.fetchedAt)}`;
         render();
+        return true;
       } catch (error) {
         byId("live-label").textContent = "誤點資訊暫缺";
         byId("delay-count").textContent = "暫無即時資料";
         byId("delay-updated").textContent = error.message;
+        return false;
+      }
+    }
+
+    async function loadTimetable() {
+      const response = await fetch("./timetable.json", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const timetable = await response.json();
+      if (!Array.isArray(timetable.stations) || !Array.isArray(timetable.trains)) {
+        throw new Error("時刻表資料格式不正確");
+      }
+      state.timetable = timetable;
+      return timetable;
+    }
+
+    async function refreshData({ announce = false } = {}) {
+      const button = byId("refresh-button");
+      if (button.disabled) return false;
+      const hadData = Boolean(state.timetable);
+      button.disabled = true;
+      button.classList.add("loading");
+      const originalLabel = button.querySelector("span").textContent;
+      button.querySelector("span").textContent = "更新中";
+      try {
+        const previousFrom = state.fromId;
+        const previousTo = state.toId;
+        await loadTimetable();
+        stationOptions();
+        if (state.timetable.stations.some((station) => station.id === previousFrom) &&
+            state.timetable.stations.some((station) => station.id === previousTo)) {
+          state.fromId = previousFrom;
+          state.toId = previousTo;
+          byId("from-station").value = previousFrom;
+          byId("to-station").value = previousTo;
+        }
+        byId("footer-update").innerHTML = `班表更新：${escapeHtml(formatUpdated(state.timetable.fetchedAt))}<br />誤點資訊以現場營運公告為準。`;
+        const liveLoaded = await loadLive();
+        render();
+        if (announce) {
+          showNotice(liveLoaded ? `已完成刷新：${byId("live-label").textContent}` : "班表已刷新，但誤點資訊暫時無法取得。");
+        }
+        return liveLoaded;
+      } catch (error) {
+        byId("live-label").textContent = "資料更新失敗";
+        if (!hadData) {
+          showNotice(`無法載入時刻表（${error.message}）。請透過 GitHub Pages 或本機 HTTP 伺服器開啟，並確認 GitHub Actions 已成功產生資料檔。`);
+          byId("next-time").textContent = "資料未載入";
+          byId("train-list").innerHTML = `<div class="empty-state"><div class="empty-icon">!</div>目前無法取得時刻表資料。</div>`;
+        } else if (announce) {
+          showNotice(`刷新失敗（${error.message}），目前仍顯示上次成功載入的資料。`);
+        }
+        return false;
+      } finally {
+        button.disabled = false;
+        button.classList.remove("loading");
+        button.querySelector("span").textContent = originalLabel;
       }
     }
 
     async function init() {
       refreshClock();
-      try {
-        const response = await fetch("./timetable.json", { cache: "no-store" });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        state.timetable = await response.json();
-        if (!Array.isArray(state.timetable.stations) || !Array.isArray(state.timetable.trains)) {
-          throw new Error("時刻表資料格式不正確");
-        }
-        stationOptions();
-        byId("footer-update").innerHTML = `班表更新：${escapeHtml(formatUpdated(state.timetable.fetchedAt))}<br />誤點資訊以現場營運公告為準。`;
-        render();
-        await loadLive();
-      } catch (error) {
-        byId("live-label").textContent = "資料連線失敗";
-        showNotice(`無法載入時刻表（${error.message}）。請透過 GitHub Pages 或本機 HTTP 伺服器開啟，並確認 GitHub Actions 已成功產生資料檔。`);
-        byId("next-time").textContent = "資料未載入";
-        byId("train-list").innerHTML = `<div class="empty-state"><div class="empty-icon">!</div>目前無法取得時刻表資料。</div>`;
-      }
+      await refreshData();
     }
 
     byId("search-button").addEventListener("click", updateSelection);
+    byId("refresh-button").addEventListener("click", () => refreshData({ announce: true }));
     byId("from-station").addEventListener("change", updateSelection);
     byId("to-station").addEventListener("change", updateSelection);
     byId("swap-stations").addEventListener("click", () => {
