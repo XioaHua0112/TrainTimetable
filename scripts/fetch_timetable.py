@@ -14,6 +14,7 @@ from pathlib import Path
 
 TOKEN_URL = "https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token"
 TIMETABLE_API_BASE = "https://tdx.transportdata.tw/api/basic/v3/Rail/TRA"
+STATION_API_BASE_V2 = "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA"
 LIVE_API_BASE = "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA"
 OUTPUT_DIR = Path("_site")
 DATE_RANGE_DAYS = 7
@@ -102,6 +103,8 @@ def fetch_json(url: str, token: str, description: str) -> dict | list:
     except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8", errors="replace")[:500]
         raise RuntimeError(f"取得{description}失敗 (HTTP {error.code}): {body}") from error
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError(f"取得{description}失敗（網路錯誤）: {error}") from error
 
 
 def normalize_timetable(raw_data: dict) -> tuple[list[dict], list[dict]]:
@@ -185,11 +188,37 @@ def apply_station_metadata(stations: list[dict], raw_metadata: dict | list) -> N
         for row in rows
         if isinstance(row, dict)
     }
+    metadata_by_name = {
+        get_zh(row.get("StationName")): row
+        for row in rows
+        if isinstance(row, dict) and get_zh(row.get("StationName"))
+    }
     for station in stations:
-        row = metadata.get(station["id"], {})
-        address = str(row.get("StationAddress") or "").strip()
+        row = metadata.get(station["id"]) or metadata_by_name.get(station["name"], {})
+        raw_address = row.get("StationAddress") or row.get("Address") or ""
+        address = get_zh(raw_address)
         station["county"] = station_county(address)
         station["address"] = address
+
+
+def fetch_station_metadata(token: str) -> dict | list:
+    errors = []
+    for base_url in (TIMETABLE_API_BASE, STATION_API_BASE_V2):
+        try:
+            payload = fetch_json(
+                f"{base_url}/Station?%24format=JSON",
+                token,
+                "台鐵車站資料",
+            )
+            rows = payload.get("Stations") if isinstance(payload, dict) else payload
+            if not isinstance(rows, list) or not rows:
+                raise RuntimeError(f"取得台鐵車站資料失敗：{base_url} 未回傳車站清單")
+            if not any(row.get("StationID") and row.get("StationAddress") for row in rows if isinstance(row, dict)):
+                raise RuntimeError(f"取得台鐵車站資料失敗：{base_url} 未回傳站址欄位")
+            return payload
+        except RuntimeError as error:
+            errors.append(str(error))
+    raise RuntimeError("；".join(errors))
 
 
 def delay_rows(raw_data: dict | list) -> list[dict]:
@@ -275,11 +304,7 @@ def main() -> None:
     stations = snapshots[0]["stations"]
     trains = snapshots[0]["trains"]
     try:
-        station_metadata = fetch_json(
-            f"{TIMETABLE_API_BASE}/Station?%24format=JSON",
-            token,
-            "台鐵車站資料",
-        )
+        station_metadata = fetch_station_metadata(token)
         apply_station_metadata(stations, station_metadata)
         for snapshot in snapshots[1:]:
             apply_station_metadata(snapshot["stations"], station_metadata)
