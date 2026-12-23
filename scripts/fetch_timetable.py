@@ -16,6 +16,7 @@ TOKEN_URL = "https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid
 TIMETABLE_API_BASE = "https://tdx.transportdata.tw/api/basic/v3/Rail/TRA"
 LIVE_API_BASE = "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA"
 OUTPUT_DIR = Path("_site")
+DATE_RANGE_DAYS = 7
 TW_TZ = timezone(timedelta(hours=8))
 USER_AGENT = "Railgo-GitHubActions/2.0"
 
@@ -240,12 +241,39 @@ def main() -> None:
     now_tw = datetime.now(TW_TZ)
     train_date = now_tw.strftime("%Y-%m-%d")
     token = fetch_access_token(client_id, client_secret)
-    timetable = fetch_json(
-        f"{TIMETABLE_API_BASE}/DailyTrainTimetable/TrainDate/{train_date}?%24format=JSON",
-        token,
-        "台鐵時刻表",
-    )
-    stations, trains = normalize_timetable(timetable)
+    timetable = None
+    snapshots: list[dict] = []
+    for offset in range(DATE_RANGE_DAYS):
+        date_value = (now_tw + timedelta(days=offset)).strftime("%Y-%m-%d")
+        try:
+            daily = fetch_json(
+                f"{TIMETABLE_API_BASE}/DailyTrainTimetable/TrainDate/{date_value}?%24format=JSON",
+                token,
+                f"{date_value} 台鐵時刻表",
+            )
+            daily_stations, daily_trains = normalize_timetable(daily)
+            snapshots.append(
+                {
+                    "version": 2,
+                    "source": "TDX 台鐵 v3",
+                    "trainDate": str(daily.get("TrainDate") or date_value),
+                    "srcUpdateTime": str(daily.get("UpdateTime") or ""),
+                    "fetchedAt": now_tw.isoformat(timespec="seconds"),
+                    "stations": daily_stations,
+                    "trains": daily_trains,
+                }
+            )
+            if offset == 0:
+                timetable = daily
+        except RuntimeError as error:
+            if offset == 0:
+                raise
+            print(f"警告：{date_value} 班表無法取得，將從可選日期略過：{error}", file=sys.stderr)
+    if timetable is None:
+        raise RuntimeError("無法取得今日台鐵時刻表")
+
+    stations = snapshots[0]["stations"]
+    trains = snapshots[0]["trains"]
     try:
         station_metadata = fetch_json(
             f"{TIMETABLE_API_BASE}/Station?%24format=JSON",
@@ -253,11 +281,17 @@ def main() -> None:
             "台鐵車站資料",
         )
         apply_station_metadata(stations, station_metadata)
+        for snapshot in snapshots[1:]:
+            apply_station_metadata(snapshot["stations"], station_metadata)
     except RuntimeError as error:
         print(f"警告：{error}；站點將先以其他地區顯示。", file=sys.stderr)
         for station in stations:
             station.setdefault("county", "其他地區")
             station.setdefault("address", "")
+        for snapshot in snapshots[1:]:
+            for station in snapshot["stations"]:
+                station.setdefault("county", "其他地區")
+                station.setdefault("address", "")
     try:
         delays = fetch_json(
             f"{LIVE_API_BASE}/LiveTrainDelay?%24format=JSON",
@@ -273,16 +307,17 @@ def main() -> None:
     normalized_delays = normalize_delays(delays)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    timetable_dir = OUTPUT_DIR / "timetables"
+    timetable_dir.mkdir(parents=True, exist_ok=True)
+    for snapshot in snapshots:
+        write_json(timetable_dir / f"timetable-{snapshot['trainDate']}.json", snapshot)
+    write_json(OUTPUT_DIR / "timetable.json", snapshots[0])
     write_json(
-        OUTPUT_DIR / "timetable.json",
+        OUTPUT_DIR / "timetable-dates.json",
         {
-            "version": 2,
-            "source": "TDX 台鐵 v3",
-            "trainDate": str(timetable.get("TrainDate") or train_date),
-            "srcUpdateTime": str(timetable.get("UpdateTime") or ""),
+            "today": train_date,
+            "dates": [snapshot["trainDate"] for snapshot in snapshots],
             "fetchedAt": now_tw.isoformat(timespec="seconds"),
-            "stations": stations,
-            "trains": trains,
         },
     )
     write_json(

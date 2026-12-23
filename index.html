@@ -111,11 +111,8 @@
       border-radius: 50%;
       box-shadow: 0 0 0 58px rgba(255,255,255,.035), 0 0 0 116px rgba(255,255,255,.025);
     }
-    .hero-inner { max-width: 1160px; margin: auto; padding: 50px 24px 82px; position: relative; z-index: 1; }
-    .eyebrow { margin: 0 0 9px; color: #9edaf0; font-size: .78rem; font-weight: 700; letter-spacing: .14em; }
-    h1 { margin: 0; max-width: 710px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.16; letter-spacing: -.045em; }
-    .hero-copy { max-width: 600px; margin: 15px 0 0; color: #c9dfef; font-size: 1rem; line-height: 1.8; }
-    .hero-meta { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 24px; color: #d7e8f5; font-size: .82rem; }
+    .hero-inner { max-width: 1160px; margin: auto; padding: 18px 24px 64px; position: relative; z-index: 1; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 18px; color: #d7e8f5; font-size: .82rem; }
     .hero-meta span { display: flex; gap: 7px; align-items: center; }
     .hero-meta svg { color: #69d6c8; }
     main { max-width: 1160px; margin: -44px auto 0; padding: 0 24px 56px; position: relative; z-index: 2; }
@@ -129,6 +126,34 @@
     .search-label-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
     .section-title { margin: 0; font-size: 1.05rem; }
     .today-pill { padding: 6px 10px; color: var(--blue); background: var(--blue-soft); border-radius: 8px; font-size: .78rem; font-weight: 700; }
+    .schedule-row {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) minmax(160px, .7fr) auto;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .schedule-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 12px;
+      color: var(--ink);
+      background: #f9fbfd;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-weight: 650;
+    }
+    .now-btn {
+      height: 44px;
+      padding: 0 16px;
+      color: var(--blue);
+      background: var(--blue-soft);
+      border: 1px solid #c8e0f1;
+      border-radius: 10px;
+      font-weight: 700;
+    }
     .station-grid { display: grid; grid-template-columns: 1fr 46px 1fr auto; gap: 12px; align-items: end; }
     .field-label { display: block; margin: 0 0 7px 2px; color: var(--muted); font-size: .76rem; font-weight: 700; }
     .station-picker { display: flex; flex-direction: column; gap: 7px; }
@@ -265,6 +290,7 @@
     .footer-inner { max-width: 1160px; margin: auto; padding: 24px; display: flex; justify-content: space-between; gap: 24px; font-size: .72rem; line-height: 1.7; }
     .footer-brand { color: var(--ink); font-weight: 800; }
     @media (max-width: 800px) {
+      .schedule-row { grid-template-columns: 1fr 1fr auto; }
       .station-grid { grid-template-columns: 1fr 44px 1fr; }
       .search-btn { grid-column: 1 / -1; width: 100%; }
       .summary-grid { grid-template-columns: 1fr; gap: 9px; }
@@ -281,9 +307,11 @@
       .brand-sub { display: none; }
       .nav-right { gap: 10px; }
       .live-indicator { display: none; }
-      .hero-inner { padding-top: 36px; padding-bottom: 70px; }
+      .hero-inner { padding-top: 14px; padding-bottom: 60px; }
       main { padding-left: 12px; padding-right: 12px; }
       .search-panel { padding: 18px 15px; border-radius: 16px; }
+      .schedule-row { grid-template-columns: 1fr 1fr; }
+      .now-btn { grid-column: 1 / -1; width: 100%; }
       .station-grid { grid-template-columns: 1fr 38px 1fr; gap: 7px; }
       .station-tools { grid-template-columns: 1fr; }
       .select-wrap select { padding-left: 12px; padding-right: 28px; font-size: .88rem; }
@@ -319,9 +347,6 @@
 
   <section class="hero">
     <div class="hero-inner">
-      <p class="eyebrow">全台列車智慧查詢</p>
-      <h1>每一段旅程，掌握更準確的時間。</h1>
-      <p class="hero-copy">全台任選台鐵車站，清楚比較直達班次、預估抵達時間與官方誤點資訊，讓出發前的每一步都更安心。</p>
       <div class="hero-meta">
         <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2"/></svg>即時官方資料</span>
         <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2"/></svg>台灣時間 <strong id="clock">--:--</strong></span>
@@ -335,6 +360,17 @@
       <div class="search-label-row">
         <h2 id="search-heading" class="section-title">規劃你的路線</h2>
         <span class="today-pill" id="date-pill">今日班表</span>
+      </div>
+      <div class="schedule-row">
+        <label>
+          <span class="field-label">乘車日期</span>
+          <input id="travel-date" class="schedule-input" type="date" aria-label="乘車日期" />
+        </label>
+        <label>
+          <span class="field-label">指定出發時間後</span>
+          <input id="travel-time" class="schedule-input" type="time" aria-label="指定出發時間" />
+        </label>
+        <button id="now-button" class="now-btn" type="button">↻ 今天・現在</button>
       </div>
       <div class="station-grid">
         <label>
@@ -434,6 +470,9 @@
       live: { delays: [], fetchedAt: null, available: null },
       fromId: "",
       toId: "",
+      selectedDate: taiwanParts().date,
+      departureTime: "",
+      availableDates: [],
       type: "all",
       futureOnly: false,
       expanded: new Set()
@@ -493,7 +532,14 @@
       const now = taiwanParts();
       byId("clock").textContent = now.time;
       byId("today-label").textContent = now.label;
-      if (state.timetable) byId("date-pill").textContent = `${now.short} 今日班表`;
+      if (state.timetable) {
+        const selected = state.selectedDate === now.date ? "今日班表" : "指定日班表";
+        byId("date-pill").textContent = `${formatDateLabel(state.selectedDate)} ${selected}`;
+      }
+    }
+
+    function formatDateLabel(date) {
+      return String(date || "").slice(5).replace("-", "/") || "今日";
     }
 
     const countyOrder = [
@@ -582,9 +628,19 @@
       return state.live.delays.find((delay) => delay.trainNo === trainNo);
     }
 
+    function queryThresholdSeconds() {
+      if (state.departureTime) return timeToSeconds(state.departureTime) ?? 0;
+      if (state.selectedDate === taiwanParts().date && state.futureOnly) return taiwanParts().seconds;
+      return 0;
+    }
+
+    function isFutureDate() {
+      return state.selectedDate > taiwanParts().date;
+    }
+
     function routeTrains() {
       if (!state.timetable || !state.fromId || !state.toId || state.fromId === state.toId) return [];
-      const now = taiwanParts().seconds;
+      const threshold = queryThresholdSeconds();
       return state.timetable.trains.flatMap((train) => {
         const fromIndex = train.stops.findIndex((stop) => stop.id === state.fromId);
         const toIndex = train.stops.findIndex((stop) => stop.id === state.toId);
@@ -592,7 +648,7 @@
         const segment = train.stops.slice(fromIndex, toIndex + 1);
         const dep = segment[0].dep || segment[0].arr;
         const arr = segment[segment.length - 1].arr || segment[segment.length - 1].dep;
-        const delay = getDelay(train.no)?.delayMinutes || 0;
+        const delay = isFutureDate() ? 0 : (getDelay(train.no)?.delayMinutes || 0);
         const depSeconds = timeToSeconds(dep);
         const arrSeconds = timeToSeconds(arr);
         const duration = depSeconds === null || arrSeconds === null ? 0 :
@@ -602,7 +658,7 @@
           if (state.type === "express" && train.category !== "express") return [];
           if (state.type === "other" && ["local", "local_fast", "express"].includes(train.category)) return [];
         }
-        if (state.futureOnly && depSeconds !== null && depSeconds + delay * 60 < now) return [];
+        if (threshold > 0 && depSeconds !== null && depSeconds + delay * 60 < threshold) return [];
         return [{ ...train, segment, dep, arr, delay, depSeconds, duration }];
       }).sort((a, b) => (a.depSeconds ?? 0) - (b.depSeconds ?? 0));
     }
@@ -614,12 +670,14 @@
     }
 
     function renderSummary(trains) {
-      const now = taiwanParts().seconds;
-      const upcoming = trains.filter((train) => train.depSeconds + train.delay * 60 >= now);
+      const threshold = queryThresholdSeconds();
+      const upcoming = trains.filter((train) => train.depSeconds + train.delay * 60 >= threshold);
       const next = upcoming[0];
-      byId("next-time").textContent = next ? addMinutes(next.dep, next.delay) : "今日已無班次";
+      byId("next-time").textContent = next ? addMinutes(next.dep, next.delay) : "查詢時間後無班次";
       if (!next) {
         byId("next-detail").textContent = "調整車種或路線查看其他班次";
+      } else if (isFutureDate()) {
+        byId("next-detail").textContent = `${next.typeName} ${next.no} 次・預定班表`;
       } else if (state.live.available === false) {
         byId("next-detail").textContent = `${next.typeName} ${next.no} 次・尚無即時誤點資料`;
       } else {
@@ -631,7 +689,10 @@
         ? `約 ${durationLabel(Math.min(...trains.map((train) => train.duration)))} 起`
         : "此路線沒有直達列車";
       const delayed = trains.filter((train) => train.delay > 0).length;
-      if (state.live.available === false) {
+      if (isFutureDate()) {
+        byId("delay-count").textContent = "預定時刻";
+        byId("delay-updated").textContent = "即時誤點僅適用今日";
+      } else if (state.live.available === false) {
         byId("delay-count").textContent = "即時資料暫缺";
         byId("delay-updated").textContent = "班表查詢不受影響";
       } else if (state.live.available === null) {
@@ -655,9 +716,13 @@
       const estimatedDep = addMinutes(train.dep, delay);
       const estimatedArr = addMinutes(train.arr, delay);
       const delayInfo = getDelay(train.no);
-      const past = train.depSeconds + delay * 60 < taiwanParts().seconds;
+      const threshold = queryThresholdSeconds();
+      const past = state.selectedDate < taiwanParts().date ||
+        (state.selectedDate === taiwanParts().date && train.depSeconds + delay * 60 < taiwanParts().seconds);
       const isNext = train.no === nextNo && !past;
-      const delayHtml = state.live.available === false
+      const delayHtml = isFutureDate()
+        ? `<span class="delay-pill unknown">● 預定班表</span>`
+        : state.live.available === false
         ? `<span class="delay-pill unknown">● 即時資料暫缺</span>`
         : delay > 0
         ? `<span class="delay-pill delayed">● 誤點 ${delay} 分</span>`
@@ -685,7 +750,7 @@
             <div class="destination">${escapeHtml(note || train.startStation + " → " + train.endStation)}</div>
             <div class="features">${escapeHtml(train.note || `${getStation(state.fromId)?.name} → ${getStation(state.toId)?.name}`)}</div>
           </div>
-          <div class="delay-column">${delayHtml}<div class="delay-note">${state.live.available === false ? "服務暫時無法取得" : delayInfo?.updatedAt ? escapeHtml(formatUpdated(delayInfo.updatedAt)) : "官方資料"}</div></div>
+          <div class="delay-column">${delayHtml}<div class="delay-note">${isFutureDate() ? "當日才提供即時狀態" : state.live.available === false ? "服務暫時無法取得" : delayInfo?.updatedAt ? escapeHtml(formatUpdated(delayInfo.updatedAt)) : "官方資料"}</div></div>
           <svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2"/></svg>
         </button>
         <div class="stops-panel"><div class="stops-track">${stops}</div></div>
@@ -703,10 +768,11 @@
       }
       showNotice("");
       const trains = routeTrains();
-      const now = taiwanParts().seconds;
-      const next = trains.find((train) => train.depSeconds + train.delay * 60 >= now);
+      const threshold = queryThresholdSeconds();
+      const next = trains.find((train) => train.depSeconds + train.delay * 60 >= threshold);
       byId("route-title").textContent = `${from?.name || "出發站"} → ${to?.name || "抵達站"}`;
-      byId("route-sub").textContent = `${state.timetable.trainDate || "今日"}・顯示 ${trains.length} 班直達列車・點擊班次查看沿途停靠`;
+      const timeSuffix = state.departureTime ? `・${state.departureTime} 後發車` : "";
+      byId("route-sub").textContent = `${state.timetable.trainDate || state.selectedDate}・顯示 ${trains.length} 班直達列車${timeSuffix}・點擊班次查看沿途停靠`;
       renderSummary(trains);
       const list = byId("train-list");
       if (!trains.length) {
@@ -749,6 +815,17 @@
     }
 
     async function loadLive() {
+      if (state.selectedDate !== taiwanParts().date) {
+        state.live = {
+          delays: [],
+          fetchedAt: state.timetable?.fetchedAt || null,
+          available: true,
+          future: true
+        };
+        byId("live-label").textContent = "顯示預定班表";
+        render();
+        return true;
+      }
       try {
         const response = await fetch("./live.json", { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -773,7 +850,11 @@
     }
 
     async function loadTimetable() {
-      const response = await fetch("./timetable.json", { cache: "no-store" });
+      const today = taiwanParts().date;
+      const path = state.selectedDate === today
+        ? "./timetable.json"
+        : `./timetables/timetable-${state.selectedDate}.json`;
+      const response = await fetch(path, { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const timetable = await response.json();
       if (!Array.isArray(timetable.stations) || !Array.isArray(timetable.trains)) {
@@ -781,6 +862,26 @@
       }
       state.timetable = timetable;
       return timetable;
+    }
+
+    async function setupDatePicker() {
+      const today = taiwanParts().date;
+      let dates = [today];
+      try {
+        const response = await fetch("./timetable-dates.json", { cache: "no-store" });
+        if (response.ok) {
+          const manifest = await response.json();
+          if (Array.isArray(manifest.dates) && manifest.dates.length) dates = manifest.dates;
+        }
+      } catch (_) {
+        // The current-day timetable remains usable before the first multi-day deployment.
+      }
+      state.availableDates = dates;
+      state.selectedDate = dates.includes(state.selectedDate) ? state.selectedDate : today;
+      const input = byId("travel-date");
+      input.min = dates[0];
+      input.max = dates[dates.length - 1];
+      input.value = state.selectedDate;
     }
 
     async function refreshData({ announce = false } = {}) {
@@ -803,7 +904,7 @@
           byId("from-station").value = previousFrom;
           byId("to-station").value = previousTo;
         }
-        byId("footer-update").innerHTML = `班表更新：${escapeHtml(formatUpdated(state.timetable.fetchedAt))}<br />誤點資訊以現場營運公告為準。`;
+        byId("footer-update").innerHTML = `班表更新：${escapeHtml(formatUpdated(state.timetable.fetchedAt))}<br />${state.selectedDate === taiwanParts().date ? "誤點資訊以現場營運公告為準。" : "未來班表僅供行程規劃，行前請再確認。"}`;
         const liveLoaded = await loadLive();
         render();
         if (announce) {
@@ -829,11 +930,43 @@
 
     async function init() {
       refreshClock();
+      await setupDatePicker();
       await refreshData();
     }
 
     byId("search-button").addEventListener("click", updateSelection);
     byId("refresh-button").addEventListener("click", () => refreshData({ announce: true }));
+    byId("travel-date").addEventListener("change", async (event) => {
+      const requestedDate = event.target.value || taiwanParts().date;
+      if (!state.availableDates.includes(requestedDate)) {
+        state.selectedDate = state.timetable?.trainDate || state.availableDates[0];
+        event.target.value = state.selectedDate;
+        showNotice("該日期尚未提供班表，請選擇 7 日預定範圍內的日期。");
+        return;
+      }
+      state.selectedDate = requestedDate;
+      state.departureTime = "";
+      byId("travel-time").value = "";
+      await refreshData({ announce: true });
+      if (state.timetable?.trainDate !== requestedDate) {
+        state.selectedDate = state.timetable?.trainDate || taiwanParts().date;
+        event.target.value = state.selectedDate;
+        render();
+      }
+    });
+    byId("travel-time").addEventListener("input", (event) => {
+      state.departureTime = event.target.value;
+      render();
+    });
+    byId("now-button").addEventListener("click", async () => {
+      state.selectedDate = taiwanParts().date;
+      state.departureTime = taiwanParts().time;
+      state.futureOnly = false;
+      byId("travel-date").value = state.selectedDate;
+      byId("travel-time").value = state.departureTime;
+      byId("future-only").checked = false;
+      await refreshData({ announce: true });
+    });
     bindStationFilters("from");
     bindStationFilters("to");
     byId("swap-stations").addEventListener("click", () => {
