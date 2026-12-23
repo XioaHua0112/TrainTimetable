@@ -84,7 +84,7 @@ def fetch_access_token(client_id: str, client_secret: str) -> str:
     return token
 
 
-def fetch_json(url: str, token: str, description: str) -> dict:
+def fetch_json(url: str, token: str, description: str) -> dict | list:
     request = urllib.request.Request(
         url,
         headers={
@@ -162,8 +162,17 @@ def normalize_timetable(raw_data: dict) -> tuple[list[dict], list[dict]]:
     return ordered_stations, trains
 
 
-def normalize_delays(raw_data: dict) -> list[dict]:
-    rows = raw_data.get("TrainLiveBoards") or raw_data.get("Delays") or []
+def delay_rows(raw_data: dict | list) -> list[dict]:
+    if isinstance(raw_data, list):
+        return [row for row in raw_data if isinstance(row, dict)]
+    if isinstance(raw_data, dict):
+        rows = raw_data.get("TrainLiveBoards") or raw_data.get("Delays") or []
+        return rows if isinstance(rows, list) else []
+    return []
+
+
+def normalize_delays(raw_data: dict | list) -> list[dict]:
+    rows = delay_rows(raw_data)
     if not isinstance(rows, list):
         return []
     return [
@@ -178,6 +187,14 @@ def normalize_delays(raw_data: dict) -> list[dict]:
         for row in rows
         if row.get("TrainNo")
     ]
+
+
+def delay_update_time(raw_data: dict | list, normalized: list[dict]) -> str:
+    if isinstance(raw_data, dict):
+        source_time = raw_data.get("UpdateTime") or raw_data.get("SrcUpdateTime")
+        if source_time:
+            return str(source_time)
+    return max((row.get("updatedAt") or "" for row in normalized), default="")
 
 
 def write_json(path: Path, payload: dict) -> None:
@@ -209,8 +226,10 @@ def main() -> None:
         delay_error = ""
     except RuntimeError as error:
         delay_error = str(error)
-        delays = {}
+        delays = []
         print(f"警告：{delay_error}；網站仍會部署正常班表。", file=sys.stderr)
+
+    normalized_delays = normalize_delays(delays)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     write_json(
@@ -229,15 +248,15 @@ def main() -> None:
         OUTPUT_DIR / "live.json",
         {
             "source": "TDX 台鐵即時誤點",
-            "srcUpdateTime": str(delays.get("UpdateTime") or delays.get("SrcUpdateTime") or ""),
+            "srcUpdateTime": delay_update_time(delays, normalized_delays),
             "fetchedAt": now_tw.isoformat(timespec="seconds"),
-            "delays": normalize_delays(delays),
+            "delays": normalized_delays,
             "available": not delay_error,
             "error": delay_error,
         },
     )
     print(f"Saved timetable: {len(stations)} stations, {len(trains)} trains")
-    print(f"Saved live status: {len(normalize_delays(delays))} updates")
+    print(f"Saved live status: {len(normalized_delays)} updates")
 
 
 if __name__ == "__main__":
